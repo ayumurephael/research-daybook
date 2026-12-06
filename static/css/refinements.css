@@ -1,0 +1,74 @@
+/* Explicit glyph routing keeps Latin and digits in Anthropic and Han characters in Noto Serif SC. */
+@font-face { font-family: DaybookLatin; src: local("AnthropicSerif-Regular"), local("Anthropic Serif"); font-style: normal; font-weight: 400 500; unicode-range: U+0000-024F, U+1E00-1EFF, U+2000-206F, U+20A0-22FF; }
+@font-face { font-family: DaybookLatin; src: local("AnthropicSerif-Bold"), local("Anthropic Serif Bold"); font-style: normal; font-weight: 600 900; unicode-range: U+0000-024F, U+1E00-1EFF, U+2000-206F, U+20A0-22FF; }
+@font-face { font-family: DaybookLatin; src: local("AnthropicSerif-Italic"), local("Anthropic Serif Italic"); font-style: italic; font-weight: 400 500; unicode-range: U+0000-024F, U+1E00-1EFF, U+2000-206F, U+20A0-22FF; }
+@font-face { font-family: DaybookLatin; src: local("AnthropicSerif-BoldItalic"), local("Anthropic Serif Bold Italic"); font-style: italic; font-weight: 600 900; unicode-range: U+0000-024F, U+1E00-1EFF, U+2000-206F, U+20A0-22FF; }
+@font-face {
+  font-family: "JetBrains Mono";
+  src: local("JetBrainsMono-Regular"), local("JetBrains Mono"),
+       url("/vendor/jetbrains-mono/JetBrainsMono-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+:root {
+  --font: DaybookLatin, "Anthropic Serif", "Noto Serif SC", serif;
+  --font-en: var(--font); --font-zh: var(--font);
+  --font-code: "JetBrains Mono", "Noto Serif SC", Consolas, monospace;
+  --motion-fast: 180ms cubic-bezier(.22,.61,.36,1);
+  --motion-med: 280ms cubic-bezier(.22,.61,.36,1);
+  --shadow-row: 0 3px 12px rgba(25,45,53,.045);
+  --shadow-panel: 0 9px 26px rgba(25,45,53,.065);
+  --surface-hover: #fcfdfc; --line: #e2e7e5; --bg: #f5f7f6;
+}
+html, body, button, input, select, textarea, pre, code, kbd, svg text, table { font-family: var(--font); }
+body { line-height: 1.65; }
+button, .panel, .rail-panel, .entry-row, .calendar-cell, .gpu-metric-card, .agent-action, .agent-task, .agent-event-list article {
+  transition: background-color var(--motion-fast), color var(--motion-fast), border-color var(--motion-med), box-shadow var(--motion-med);
+}
+.panel:hover, .rail-panel:hover { box-shadow: 0 2px 10px rgba(25,45,53,.025); border-color: #d6dfdb; }
+.agent-page > .panel:hover, .agent-operations > .panel:hover { box-shadow: 0 2px 10px rgba(25,45,53,.025); }
+.gpu-metric-card:hover, .agent-health-grid > div:hover, .agent-action:hover, .agent-task:hover, .agent-event-list article:hover { box-shadow: 0 3px 12px rgba(25,45,53,.04); }
+.icon-button:hover, .ghost-button:hover, .chip-button:hover, .gpu-switch:hover { box-shadow: none; }
+.primary-button:hover { box-shadow: 0 3px 10px rgba(8,127,123,.13); }
+.nav-item:hover, .quick-filters button:hover { background: #f1f5f3; }
+.entry-row:hover, .calendar-cell:hover, .table tbody tr:hover { box-shadow: none; background: #f8faf9; }
+.gpu-select-trigger, .visual-select-trigger { background: #fff; border-color: #dfe6e2; box-shadow: none; border-radius: 10px; min-height: 43px; }
+.gpu-select-trigger:hover, .visual-select-trigger:hover { box-shadow: none; background: #fcfefd; }
+.gpu-select.open .gpu-select-trigger, .visual-select.open .visual-select-trigger { box-shadow: 0 0 0 3px #07827d0c; border-color: #88b9a9; }
+.gpu-select-icon, .option-icon { background: #f0f5f2; color: #52796c; border-radius: 6px; }
+.gpu-select-copy strong, .option-label { font-size: 14px; font-weight: 500; }
+.gpu-select-copy small { font-size: 12px; color: #78847c; margin-top: 3px; }
+.gpu-select-menu, .visual-options { border: 1px solid #dde6df; background: #fff; border-radius: 12px; padding: 6px; box-shadow: 0 10px 32px #1c352817, 0 2px 6px #1c352806; }
+.gpu-select.open .gpu-select-menu, .visual-select.open .visual-options { gap: 2px; }
+.gpu-select-option, .visual-option { border: 0; border-radius: 7px; min-height: 43px; padding: 9px 10px; }
+.gpu-select-option:hover, .visual-option:hover { background: #f3f6f4; }
+.gpu-select-option.selected, .visual-option.selected { background: #edf5f0; color: #23654b; }
+.gpu-select-option.selected::after { content: "✓"; color: #357856; justify-self: end; font-size: 13px; }
+.gpu-select-option { grid-template-columns: 25px minmax(0,1fr) 15px; }
+.select-caret { transition: transform var(--motion-fast); }
+.open > button > .select-caret { transform: rotate(-90deg); }
+.gpu-controls { isolation: isolate; }
+.native-select-source { position: absolute !important; width: 1px !important; height: 1px !important; opacity: 0; pointer-events: none; padding: 0 !important; border: 0 !important; }
+.enhanced-select { position: relative; display: inline-flex; min-width: 0; width: 100%; vertical-align: middle; }
+.enhanced-select-trigger { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 39px; width: 100%; border: 1px solid #dfe6e2; border-radius: 9px; background: white; padding: 8px 12px; color: var(--text); text-align: left; font-size: 14px; box-shadow: none; }
+.enhanced-select-trigger:hover { background: #fbfdfb; border-color: #b6c9bd; box-shadow: none; }
+.enhanced-select-trigger[aria-expanded="true"] { border-color: #83b09b; box-shadow: 0 0 0 3px #07827d0b; }
+.native-selected-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.native-select-caret { display: flex; color: #85938a; transform: rotate(90deg); transition: transform var(--motion-fast); }
+.native-select-caret .icon { width: 13px; height: 13px; }
+[aria-expanded="true"] > .native-select-caret { transform: rotate(-90deg); }
+.native-options { position: fixed; z-index: 2147483000; display: grid; gap: 2px; padding: 6px; border: 1px solid #dce5de; border-radius: 12px; background: #fff; overflow-y: auto; box-shadow: 0 10px 32px #1c352819, 0 2px 6px #1c352806; scrollbar-width: thin; animation: menu-reveal 140ms ease-out; }
+.native-option { display: flex; align-items: center; justify-content: space-between; gap: 16px; border: none; background: transparent; padding: 9px 11px; min-height: 37px; text-align: left; border-radius: 7px; color: var(--text); font-size: 14px; }
+.native-option:hover, .native-option:focus-visible { background: #f2f6f3; outline: 0; box-shadow: none; }
+.native-option.selected { color: #21674b; background: #edf5f0; }
+.native-option .icon { width: 13px; height: 13px; }
+.gpu-command-actions .enhanced-select { width: 112px; }
+.agent-chat-head .enhanced-select { max-width: 220px; }
+.gpu-switch { box-shadow: none; font-weight: 400; min-height: 36px; border-radius: 8px; }
+.gpu-filter-button { box-shadow: none; border-radius: 8px; }
+.gpu-filter-button.is-active { box-shadow: none; background: #eaf4ee; color: #28684f; border-color: #bbd6c5; }
+.gpu-filter-button.is-active span, .gpu-filter-button.is-active strong { color: #28684f; }
+.gpu-filter-button.is-active strong { background: #d8eade; }
+@keyframes menu-reveal { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }

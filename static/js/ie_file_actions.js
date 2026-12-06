@@ -1,0 +1,237 @@
+/* Commands shared by the directory tree, file table and editor. */
+(() => {
+  const h = escapeHtml;
+  const a = escapeAttribute;
+  const parent = path => path.split("/").slice(0, -1).join("/");
+  const imageFile = item => item.kind === "file" && /\.(png|jpe?g|gif|webp)$/i.test(item.name);
+  const formatDate = new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium", timeStyle: "short" });
+  const eventLabel = { touch: "新建文件", mkdir: "新建文件夹", save: "保存", upload: "上传", rename: "重命名",
+    copy: "复制", move: "移动", trash: "移到回收站", restore: "恢复", purge: "永久删除", delete: "彻底删除" };
+
+  window.IEFileActions = class {
+    constructor(explorer) { this.explorer = explorer; }
+    get scope() { const { account, port } = this.explorer; return `${account}:${port}:${this.explorer.basePath()}`; }
+    canPaste() { return this.clipboard?.scope === this.scope && !this.explorer.writing; }
+    url(action, path, params = {}) {
+      return this.explorer.url(action, { path, root: this.explorer.basePath(), ...params });
+    }
+
+    options(item, option) {
+      const directory = item.kind === "directory";
+      const normal = directory || item.kind === "file";
+      const explorer = this.explorer;
+      const root = !item.path;
+      const group = children => children.filter(Boolean).join("");
+      return [
+        group([
+          directory && option("open", "打开文件夹", "folder"),
+          directory && option("touch", "在此新建文件", "file-plus"),
+          directory && option("mkdir", "在此新建文件夹", "folder-plus"),
+          item.kind === "file" && option("edit", "在编辑器中打开", "edit"),
+          item.kind === "file" && explorer.downloadLink(item, "rf-menu-item", 'role="menuitem"'),
+          option("reveal", "在文件列表中定位", "target", "Shift Alt R"),
+          (directory || imageFile(item)) && option("images", "图片预览", "image"),
+          directory && option("terminal-here", "在终端中打开此目录", "code"),
+        ]),
+        group([
+          directory && option("find", "在文件夹中搜索", "search", "Shift Alt F"),
+          option("timeline", "查看操作时间线", "clock"),
+          option("properties", "属性", "columns"),
+          directory && option("chat", "添加目录到智能助手", "sparkles"),
+        ]),
+        group([
+          normal && !root && option("cut", "剪切", "scissors", "Ctrl X"),
+          normal && !root && option("copy", "复制", "copy", "Ctrl C"),
+          directory && option("paste", "粘贴到此处", "clipboard", "Ctrl V", !this.canPaste()),
+        ]),
+        group([
+          option("copy-path", "复制完整路径", "link", "Shift Alt C"),
+          option("copy-relative", "复制相对路径", "link", "Shift Alt L"),
+        ]),
+        normal && !root ? group([
+          option("rename", "重命名", "edit", "F2"),
+          option("delete", "彻底删除", "trash", "Del"),
+        ]) : "",
+      ].filter(Boolean).map(html => `<div class="rf-menu-group" role="group">${html}</div>`).join("");
+    }
+
+    async execute(action, item, trigger) {
+      const app = this.explorer;
+      if (action === "touch" || action === "mkdir") app.operationDialog(action, null, trigger, item.path);
+      if (action === "open") await app.navigate(item.path);
+      if (action === "reveal") await app.reveal(item);
+      if (action === "edit") app.editor.open(item);
+      if (action === "properties") app.editor.open(item, { properties: true });
+      if (action === "rename" || action === "delete") app.operationDialog(action, item, trigger);
+      if (action === "find") this.search(item, trigger);
+      if (action === "images") await this.images(item, trigger);
+      if (action === "timeline") await this.timeline(item, trigger);
+      if (action === "terminal-here") this.terminalAt(item, trigger);
+      if (action === "chat") await this.chat(item);
+      if (action === "cut" || action === "copy") {
+        if (!item.path || !["directory", "file"].includes(item.kind)) return;
+        this.clipboard = { item, scope: this.scope, move: action === "cut" };
+        app.drawTree();
+        toast(action === "cut" ? "已剪切，选择目标文件夹后粘贴" : "已复制到文件工作区剪贴板");
+      }
+      if (action === "paste") await this.paste(item);
+      if (action === "copy-path" || action === "copy-relative") {
+        const path = action === "copy-relative" ? item.path || "." : [app.basePath(), item.path].filter(Boolean).join("/");
+        await navigator.clipboard.writeText(path);
+        toast("已复制路径");
+      }
+    }
+
+    modal(title, symbol, body, trigger, wide = false) {
+      const app = this.explorer;
+      const dialog = app.dialog;
+      app.returnFocus = trigger;
+      dialog.className = wide ? "rf-dialog rf-dialog-wide" : "rf-dialog";
+      dialog.innerHTML = app.heading(title, symbol) + body;
+      dialog.showModal();
+      return dialog;
+    }
+
+    async paste(directory) {
+      const app = this.explorer;
+      if (!this.canPaste() || directory.kind !== "directory") return;
+      const { item, move } = this.clipboard;
+      if (move && app.editor.affected(item.path).some(tab => tab.saving || app.editor.isDirty(tab))) {
+        throw new Error("源文件有未保存的修改，请先保存再移动。");
+      }
+      app.writing = true;
+      app.editor.showDirectory();
+      const status = app.at(".rf-transfer");
+      status.textContent = move ? "正在移动项目…" : "正在复制项目…";
+      status.hidden = false;
+      app.draw();
+      try {
+        await app.change(move ? "move" : "copy", item, undefined, directory.path);
+        if (move) {
+          this.clipboard = null;
+          for (const tab of app.editor.affected(item.path)) app.editor.close(tab, false);
+          const sourceParent = parent(item.path);
+          const sourceItems = app.cache.get(sourceParent);
+          if (sourceItems) app.cache.set(sourceParent, sourceItems.filter(child => child.path !== item.path));
+          app.forgetBranch(item.path);
+        }
+        toast(move ? "已移动到目标文件夹" : "已复制到目标文件夹");
+        await app.navigate(directory.path);
+      } finally {
+        status.hidden = true;
+        app.writing = false;
+        app.draw();
+      }
+    }
+
+    search(item, trigger) {
+      const dialog = this.modal("在文件夹中搜索", "search", `
+        <form class="rf-find-folder">
+          <label><span class="sr-only">搜索词</span><input name="q" type="search" required maxlength="120" placeholder="输入文件名或文本" autofocus></label>
+          <label class="rf-hidden"><input name="content" type="checkbox">搜索内容</label>
+          <button type="submit" class="rf-button rf-primary">搜索</button>
+        </form>
+        <div class="rf-action-results" aria-live="polite"><p>${h(item.path || this.explorer.basePath())}</p></div>`, trigger, true);
+      const form = dialog.querySelector("form");
+      const view = dialog.querySelector(".rf-action-results");
+      let request;
+      form.addEventListener("submit", async event => {
+        event.preventDefault();
+        request?.abort();
+        const current = new AbortController();
+        request = current;
+        view.innerHTML = "<p>正在搜索…</p>";
+        try {
+          const result = await api(this.url("search", item.path, {
+            q: form.elements.q.value,
+            content: form.elements.content.checked ? "1" : "0",
+            hidden: this.explorer.hidden ? "1" : "0",
+          }), { signal: current.signal });
+          if (current.signal.aborted) return;
+          view.innerHTML = `<p>${result.results.length} 项 · ${result.folders} 个目录${result.scanned ? ` · 扫描 ${result.scanned} 个文件` : ""}${result.truncated ? " · 已达到本次扫描上限" : ""}</p>` +
+            result.results.map((match, index) => `<button class="rf-result" type="button" data-result="${index}">
+              <strong>${h(match.item.name)}${match.line ? ` · 第 ${match.line} 行` : ""}</strong><small>${h(match.item.path)}</small>
+              ${match.snippet ? `<code>${h(match.snippet)}</code>` : ""}</button>`).join("");
+          view.onclick = event => {
+            const row = event.target.closest("[data-result]");
+            if (!row) return;
+            const match = result.results[Number(row.dataset.result)];
+            dialog.close();
+            if (match.item.kind === "directory") void this.explorer.navigate(match.item.path);
+            else this.explorer.editor.open(match.item, { line: match.line });
+          };
+        } catch (error) {
+          if (!current.signal.aborted) view.innerHTML = `<p role="alert">${h(error.message)}</p>`;
+        }
+      });
+      dialog.addEventListener("close", () => request?.abort(), { once: true });
+    }
+
+    async images(item, trigger) {
+      const dialog = this.modal("图片预览", "image", '<div class="rf-action-results" role="status"><p>正在读取图片…</p></div>', trigger, true);
+      const view = dialog.querySelector(".rf-action-results");
+      try {
+        const entries = item.kind === "directory" ? (await api(this.url("list", item.path))).items.filter(imageFile).slice(0, 100) : [item];
+        if (!entries.length) { view.innerHTML = "<p>这个目录没有可预览的 PNG、JPEG、GIF 或 WebP 文件。</p>"; return; }
+        view.innerHTML = `<div class="rf-gallery"><label><span class="sr-only">选择要预览的图片</span><select>
+          ${entries.map((entry, index) => `<option value="${index}">${h(entry.name)}</option>`).join("")}</select></label>
+          <figure><img alt=""><figcaption></figcaption></figure></div>`;
+        const select = view.querySelector("select");
+        const image = view.querySelector("img");
+        const caption = view.querySelector("figcaption");
+        const show = () => {
+          const entry = entries[Number(select.value)];
+          image.alt = entry.name;
+          image.src = this.url("image", entry.path);
+          caption.innerHTML = this.explorer.downloadLink(entry, "rf-button");
+        };
+        image.addEventListener("error", () => { caption.insertAdjacentHTML("afterbegin", '<p>无法显示这张图片，可下载查看。</p>'); });
+        select.addEventListener("change", show);
+        show();
+      } catch (error) {
+        view.innerHTML = `<p role="alert">${h(error.message)}</p>`;
+      }
+    }
+
+    async timeline(item, trigger) {
+      const dialog = this.modal("操作时间线", "clock", '<div class="rf-action-results" role="status"><p>正在读取操作记录…</p></div>', trigger, true);
+      const view = dialog.querySelector(".rf-action-results");
+      try {
+        const { items } = await api(this.url("timeline", item.path));
+        view.innerHTML = items.length ? items.map(row => `<div class="rf-result">
+          <strong>${h(eventLabel[row.action] || row.action)} · ${h(formatDate.format(new Date(row.at)))}</strong>
+          <small>${h(row.source ? row.source + " → " + row.path : row.path)}</small></div>`).join("") :
+          "<p>此处显示通过本机日程本完成的文件操作。当前没有记录。</p>";
+      } catch (error) {
+        view.innerHTML = `<p role="alert">${h(error.message)}</p>`;
+      }
+    }
+
+    terminalAt(item, trigger) {
+      const terminal = this.explorer.terminal;
+      const start = () => { terminal.close(false); terminal.show(item.path); };
+      if (!terminal.session && !terminal.connecting) return start();
+      const dialog = this.modal("在目录中打开终端", "code", `
+        <div class="rf-dialog-body"><p>打开新目录会断开当前终端。</p><strong class="rf-code-value">${h([this.explorer.basePath(), item.path].filter(Boolean).join("/"))}</strong></div>
+        <footer class="rf-dialog-foot"><button type="button" class="rf-button" data-rf-action="close" autofocus>取消</button>
+        <button type="button" class="rf-button rf-primary" data-open-terminal>断开并打开</button></footer>`, trigger);
+      dialog.querySelector("[data-open-terminal]").addEventListener("click", () => { dialog.close(); start(); });
+    }
+
+    async chat(item) {
+      const { account, port } = this.explorer;
+      const path = [this.explorer.basePath(), item.path].filter(Boolean).join("/");
+      await activateView("agent");
+      const composer = document.getElementById("agentComposer");
+      const reference = `THU IE GPU · ${account} · SSH ${port}\n目录 ${path}`;
+      const content = [composer?.value || state.agent.draft, reference].filter(Boolean).join("\n\n");
+      saveAgentDraft(content);
+      if (composer) {
+        composer.value = content;
+        autoResizeTextarea(composer);
+        composer.focus();
+      }
+      toast("目录路径已加入消息草稿");
+    }
+  };
+})();

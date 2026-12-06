@@ -1,0 +1,36 @@
+# Private settings, runtime state and full or partial data exports
+.env
+.env.*
+!.env.example
+/.venv/
+/.runtime/
+/data/
+/backups/
+THU_IE_GPU.md
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-wal
+*.db-shm
+*.log
+*.seed
+
+# SSH identities and credential material
+.ssh/
+id_rsa
+id_rsa_*
+id_ed25519*
+id_ecdsa*
+known_hosts*
+authorized_keys
+*.pem
+*.key
+*.ppk
+*.pfx
+*.p12
+
+# Python cache files
+__pycache__/
+*.py[cod]

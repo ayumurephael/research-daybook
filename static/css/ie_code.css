@@ -1,0 +1,67 @@
+/* Type glyphs use the Seti font shipped with the app. */
+@font-face {
+  font-family: "Daybook Seti";
+  src: url("/vendor/seti/seti.woff") format("woff");
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+}
+.rf-type-icon {
+  display: inline-grid; width: 18px; height: 18px; flex: 0 0 18px; place-items: center;
+  vertical-align: -3px; color: var(--type-color); color: color-mix(in srgb,var(--type-color) 80%,#1d293a); text-align: center;
+  font: normal 400 24px/18px "Daybook Seti"; text-transform: none; letter-spacing: normal;
+  -webkit-font-smoothing: antialiased; user-select: none;
+}
+.rf-tree-item .rf-type-icon { margin-inline-end: 7px; }
+.rf-tab .rf-type-icon { margin-inline-end: 5px; }
+.rf-file-glyph.is-file { background: none; }
+.rf-empty-icon .rf-type-icon { font-size: 34px; }
+.rf-language { margin-inline-end: 10px; font-weight: 600; color: #3c4e72; }
+
+/* Paint and input share every text metric; the editable buffer remains plain text. */
+.rf-text-area {
+  --code-paper: #191d25;
+  --code-text: #dee3ee;
+  --code-pad: 13px;
+  background: var(--code-paper);
+  color-scheme: dark;
+}
+.rf-code-stack { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--code-paper); }
+.rf-code-stack textarea, .rf-code-stack .rf-highlight, .rf-code-stack .rf-highlight code {
+  box-sizing: border-box; margin: 0; border: 0; border-radius: 0; text-align: left; direction: ltr; white-space: pre;
+  font: normal 400 14px/22px var(--font-code); font-variant-ligatures: none; font-kerning: none; letter-spacing: 0;
+  tab-size: 4; word-spacing: 0; overflow-wrap: normal; word-break: normal; color: var(--code-text);
+}
+.rf-code-stack textarea, .rf-code-stack .rf-highlight { position: absolute; inset: 0; width: 100%; height: 100%; padding: 10px var(--code-pad); }
+.rf-current-line { display: none; pointer-events: none; position: absolute; top: 10px; inset-inline: 0; height: 22px; background: #222833; }
+.rf-code-stack:focus-within .rf-current-line:not([hidden]) { display: block; }
+.rf-code-stack .rf-highlight { display: block; background: transparent; overflow: hidden; pointer-events: none; }
+.rf-code-stack .rf-highlight code { display: block; padding: 0; width: max-content; min-width: 100%; background: transparent; }
+.rf-code-stack textarea, .rf-code-stack textarea:focus {
+  display: block; background: transparent; outline: none; box-shadow: none; resize: none; min-width: 0; min-height: 0;
+  overflow: auto; caret-color: #f7faff; scrollbar-color: #5d6779 #1e232d;
+}
+.rf-code-stack.has-code-paint textarea { color: transparent; -webkit-text-fill-color: transparent; }
+.rf-code-stack textarea::selection { background-color: #618cca77; }
+.rf-code-stack.is-composing textarea { color: var(--code-text); -webkit-text-fill-color: var(--code-text); }
+.rf-code-stack.is-composing .rf-highlight { visibility: hidden; }
+.rf-text-area > .rf-line-numbers {
+  color: #95a0b5; background: #161a21; border-right: 1px solid #2a303c; font: 12px/22px var(--font-code);
+}
+.rf-highlight .hljs-comment, .rf-highlight .hljs-quote { color: #99ab9c; }
+.rf-highlight :is(.hljs-keyword,.hljs-selector-tag,.hljs-literal,.hljs-doctag) { color: #d8b2f4; }
+.rf-highlight :is(.hljs-string,.hljs-regexp,.hljs-addition,.hljs-code) { color: #a5d2ac; }
+.rf-highlight :is(.hljs-attr,.hljs-attribute,.hljs-property,.hljs-selector-attr,.hljs-variable) { color: #9cd8e5; }
+.rf-highlight :is(.hljs-title,.hljs-function .hljs-title,.hljs-type,.hljs-built_in,.hljs-class .hljs-title) { color: #eac48d; }
+.rf-highlight :is(.hljs-number,.hljs-symbol,.hljs-bullet) { color: #edb29b; }
+.rf-highlight :is(.hljs-section,.hljs-link,.hljs-name,.hljs-tag,.hljs-selector-class,.hljs-selector-id) { color: #8fc8ff; }
+.rf-highlight :is(.hljs-meta,.hljs-operator,.hljs-punctuation) { color: #a4b4d4; }
+.rf-highlight :is(.hljs-emphasis,.hljs-strong,.hljs-formula) { color: #e4c6a8; }
+.rf-highlight .hljs-deletion { color: #f3aba9; }
+@media (max-width: 620px) { .rf-text-area { --code-pad: 8px; } }
+@media (forced-colors: active) {
+  .rf-code-stack .rf-highlight { display: none; }
+  .rf-code-stack.has-code-paint textarea { color: CanvasText; -webkit-text-fill-color: CanvasText; background: Canvas; caret-color: CanvasText; }
+  .rf-code-stack textarea::selection { background: Highlight; color: HighlightText; -webkit-text-fill-color: HighlightText; }
+  .rf-type-icon { color: ButtonText; }
+}

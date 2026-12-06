@@ -1,0 +1,243 @@
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+
+  .panel:hover,
+  .rail-panel:hover,
+  .gpu-metric-card:hover,
+  .entry-row:hover,
+  .calendar-cell:hover,
+  .gpu-select-trigger:hover,
+  .gpu-filter-button:hover,
+  button:hover,
+  .gpu-switch:hover {
+    transform: none !important;
+  }
+}
+
+@media (max-width: 1240px) {
+  .app-shell {
+    grid-template-columns: 210px minmax(0, 1fr);
+  }
+
+  .insight-rail {
+    display: none;
+  }
+
+  .capture-grid {
+    grid-template-columns: repeat(3, minmax(130px, 1fr));
+  }
+
+  .capture-submit {
+    grid-column: span 3;
+    margin-top: 0;
+  }
+
+  .gpu-command,
+  .gpu-controls,
+  .gpu-server-header {
+    grid-template-columns: 1fr;
+  }
+
+  .gpu-command-actions,
+  .gpu-server-stats {
+    justify-content: flex-start;
+    text-align: left;
+  }
+
+  .gpu-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 860px) {
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
+  .app-shell {
+    display: block;
+    width: 100%;
+    max-width: 100vw;
+    overflow-x: hidden;
+  }
+
+  .sidebar,
+  .topbar {
+    position: static;
+  }
+
+  .sidebar {
+    height: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    max-width: 100vw;
+  }
+
+  .workspace,
+  .topbar,
+  .content-grid,
+  .gpu-page,
+  .gpu-command,
+  .gpu-controls,
+  .gpu-server-panel {
+    max-width: 100vw;
+  }
+
+  .nav-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .nav-item {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    gap: 4px;
+    min-height: 54px;
+    font-size: 11px;
+    text-align: center;
+  }
+
+  .nav-item > span:nth-child(2) {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .nav-count,
+  .month-card,
+  .quick-filters {
+    display: none;
+  }
+
+  .topbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .command-strip,
+  .search-box {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .command-strip {
+    flex-wrap: wrap;
+  }
+
+  .search-box {
+    flex: 1 1 100%;
+  }
+
+  .command-strip > .ghost-button,
+  .command-strip > .primary-button {
+    min-width: 0;
+    flex: 1 1 0;
+  }
+
+  .content-grid,
+  .calendar-page,
+  .review-grid,
+  .settings-grid,
+  .kanban,
+  .edit-composer {
+    grid-template-columns: 1fr;
+  }
+
+  .todo-segment {
+    grid-template-columns: 1fr;
+  }
+
+  .todo-head {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .today-head,
+  .today-pane-head {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .todo-head .ghost-button {
+    width: 100%;
+  }
+
+  .today-pane-head .chip-button {
+    width: 100%;
+  }
+
+  .edit-composer.mode-split {
+    grid-template-columns: 1fr;
+  }
+
+  .trash-row,
+  .resource-group {
+    grid-template-columns: 1fr;
+  }
+
+  .bulk-toolbar,
+  .kanban-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .gpu-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .capture-grid,
+  .dialog-grid,
+  .stat-cards {
+    grid-template-columns: 1fr;
+  }
+
+  .capture-submit {
+    grid-column: auto;
+    margin-top: 0;
+  }
+
+  .gpu-command-actions,
+  .gpu-filter-bar,
+  .gpu-command-actions .primary-button,
+  .gpu-command-actions select,
+  .gpu-switch {
+    width: 100%;
+  }
+
+  .gpu-command-actions select {
+    max-width: none;
+  }
+
+  .gpu-command-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .gpu-filter-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .gpu-filter-button {
+    min-width: 0;
+  }
+
+  .gpu-select-menu {
+    width: 100%;
+  }
+
+  .calendar-board {
+    grid-template-columns: repeat(7, minmax(38px, 1fr));
+  }
+
+  .calendar-cell {
+    min-height: 72px;
+    padding: 6px;
+  }
+}

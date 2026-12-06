@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light" />
+    <title>Research Daybook</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%233655c3'/%3E%3Cpath d='M9 24V8h7.2c4 0 6.3 2 6.3 5.3 0 2.3-1.2 4-3.3 4.8L23 24h-4.5l-3.1-5.2H13V24H9Zm4-8.5h3c1.7 0 2.6-.7 2.6-2.1s-.9-2.1-2.6-2.1h-3v4.2Z' fill='white'/%3E%3C/svg%3E" />
+    <link id="notoSerifStyles" rel="stylesheet" href="/vendor/noto-serif-sc/wght.css" />
+    <link rel="stylesheet" href="/css/variables.css" />
+    <link rel="stylesheet" href="/css/agent.css" />
+    <link rel="stylesheet" href="/css/base.css" />
+    <link rel="stylesheet" href="/css/ie_gpu.css" />
+    <link rel="stylesheet" href="/css/group_gpu.css" />
+    <link rel="stylesheet" href="/css/responsive.css" />
+    <link rel="stylesheet" href="/css/enhancements.css" />
+    <link rel="stylesheet" href="/css/refinements.css" />
+    <link rel="stylesheet" href="/css/workspace.css" />
+    <link rel="stylesheet" href="/css/gpu_observatory.css" />
+    <link rel="stylesheet" href="/css/ie_files.css" />
+    <link rel="stylesheet" href="/css/ie_file_workspace.css" />
+    <link rel="stylesheet" href="/css/layout_polish.css" />
+    <link rel="stylesheet" href="/css/interface.css" />
+    <link rel="stylesheet" href="/css/ie_devices.css" />
+    <link rel="stylesheet" href="/css/ie_code.css" />
+  </head>
+  <body>
+
+    <a class="skip-link" href="#content">跳到主要内容</a>
+    <div id="app" class="app-shell">
+      <div id="navWidthGrip" class="pane-divider pane-divider-nav" tabindex="0" role="separator" aria-label="主导航宽度" aria-orientation="vertical" aria-controls="daybookNavigation" aria-describedby="navGripHelp" title="拖动调整宽度，拖至左侧收起，双击还原宽度"></div>
+      <button type="button" id="navFoldButton" class="nav-fold-button" aria-controls="daybookNavigation" aria-expanded="true" aria-label="收起侧边栏" title="收起侧边栏，拖动可调整宽度"><span aria-hidden="true"></span></button>
+      <span id="navGripHelp" class="sr-only">方向键调宽，Enter 收起或展开侧边栏。</span>
+      <aside id="daybookNavigation" class="sidebar" aria-label="主导航">
+        <div class="sidebar-header">
+          <div class="brand">
+            <div class="brand-mark" aria-hidden="true">R</div>
+            <div><strong title="Research Daybook">Research Daybook</strong><span>科研日程本</span></div>
+          </div>
+          <button type="button" class="sidebar-toggle" id="navigationToggle" aria-expanded="false" aria-controls="sidebarBody">栏目</button>
+        </div>
+        <div id="sidebarBody" class="sidebar-body">
+          <nav id="nav" class="nav-list" aria-label="栏目"></nav>
+          <div class="sidebar-utilities">
+            <details class="sidebar-disclosure">
+              <summary>日期导航</summary>
+              <section class="month-card" aria-label="月份日历">
+                <div class="month-head">
+                  <button class="icon-button" id="prevMonth" aria-label="上个月"></button>
+                  <strong id="miniMonthLabel"></strong>
+                  <button class="icon-button" id="nextMonth" aria-label="下个月"></button>
+                </div>
+                <div class="week-row"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+                <div id="miniCalendar" class="mini-calendar"></div>
+              </section>
+            </details>
+            <details class="sidebar-disclosure">
+              <summary>快速过滤</summary>
+              <section class="quick-filters" aria-label="快速过滤">
+                <button data-filter="priority:p1"></button><button data-filter="due:today"></button><button data-filter="status:open"></button>
+                <button data-filter="type:problem"></button><button data-filter="type:idea"></button><button data-filter="untagged"></button>
+              </section>
+            </details>
+          </div>
+        </div>
+      </aside>
+      <main class="workspace">
+        <header class="topbar">
+          <div class="topbar-inner">
+            <div class="view-heading"><h1 id="viewTitle" tabindex="-1">今日</h1><p id="viewSubtitle"></p></div>
+            <div class="command-strip">
+              <label class="search-box" for="globalSearch">
+                <span id="searchIcon"></span>
+                <input id="globalSearch" type="search" aria-label="搜索记录、标签、项目" placeholder="搜索记录…" autocomplete="off" />
+                <kbd aria-hidden="true">Ctrl K</kbd>
+              </label>
+              <button class="icon-button" id="notifyButton" aria-label="开启提醒" title="开启提醒"></button>
+              <button class="ghost-button overview-button" id="overviewButton" aria-haspopup="dialog" aria-controls="overviewDrawer" aria-expanded="false">概览</button>
+              <button class="primary-button" id="newEntryButton"></button>
+            </div>
+          </div>
+        </header>
+        <div id="todayOverview" class="daily-overview-wrap hidden">
+          <section class="day-overview" aria-labelledby="dayOverviewTitle">
+            <h2 id="dayOverviewTitle" class="sr-only">当日进展</h2>
+            <div class="day-stat"><span>当日记录</span><strong id="dayRecordCount">0</strong></div>
+            <div class="day-stat"><span>待推进</span><strong id="dayFocusCount">0</strong></div>
+            <div class="day-progress">
+              <div class="day-progress-label"><span>待办完成</span><strong id="dayOverviewCount"></strong></div>
+              <div id="dayOverviewProgress" class="progress" role="progressbar" aria-label="当日待办完成率" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"><span></span></div>
+            </div>
+            <div id="dayWeek" class="day-week"></div>
+          </section>
+        </div>
+        <details id="capturePanel" class="capture-panel">
+          <summary aria-keyshortcuts="Alt+Q">
+            <span class="capture-summary-title"><span class="capture-summary-plus" aria-hidden="true"></span>快速记录</span>
+            <span class="capture-summary-hint" id="captureHint">写下任务、想法或实验进展</span>
+            <kbd class="capture-shortcut" aria-hidden="true">Alt Q</kbd>
+            <span class="capture-chevron" aria-hidden="true"></span>
+          </summary>
+          <div class="capture-body">
+            <textarea id="captureContent" rows="2" placeholder="准备记录什么？" aria-label="快速记录内容"></textarea>
+            <div class="capture-bottom">
+              <div class="capture-primary-fields">
+                <div class="picker-field"><input id="captureType" type="hidden" value="todo" /><div class="visual-select" data-picker="captureType"></div></div>
+                <div class="picker-field"><input id="capturePriority" type="hidden" value="p2" /><div class="visual-select" data-picker="capturePriority"></div></div>
+              </div>
+              <div class="capture-actions">
+                <button class="text-button" id="aiSuggestButton"></button>
+                <button class="text-button" id="templateButton"></button>
+                <button class="primary-button" id="captureSubmit"></button>
+              </div>
+            </div>
+            <details class="capture-more">
+              <summary>项目、标签与时间</summary>
+              <div class="capture-grid">
+                <label><span>项目</span><textarea id="captureProject" class="compact-textarea" rows="1" placeholder="项目名称"></textarea></label>
+                <label><span>标签</span><textarea id="captureTags" class="compact-textarea" rows="1" placeholder="以空格或逗号分隔"></textarea></label>
+                <label><span>截止时间</span><input id="captureDue" type="datetime-local" /></label>
+                <label><span>提醒时间</span><input id="captureRemind" type="datetime-local" /></label>
+              </div>
+            </details>
+            <div id="aiSuggestion" class="ai-suggestion hidden"></div>
+          </div>
+        </details>
+        <section id="content" class="content-grid" aria-labelledby="viewTitle" tabindex="-1" aria-busy="true">
+          <div class="page-loading" role="status"><span class="loading-indicator" aria-hidden="true"></span>正在加载日程本…</div>
+        </section>
+      </main>
+    </div>
+    <dialog id="overviewDrawer" class="overview-drawer" aria-labelledby="overviewTitle">
+      <header class="overview-head">
+        <h2 id="overviewTitle">概览</h2>
+        <button class="icon-button" id="closeOverviewButton" aria-label="关闭概览"></button>
+      </header>
+      <aside class="insight-rail" aria-label="统计与提醒">
+        <section class="rail-panel"><div class="section-title"><h2>当前进展</h2><button class="icon-button" id="refreshButton" aria-label="刷新统计"></button></div><div id="summaryMetrics" class="summary-metrics"></div></section>
+        <section class="rail-panel"><div class="section-title"><h2>即将提醒</h2></div><div id="upcomingReminders"></div></section>
+        <section class="rail-panel"><div class="section-title"><h2>近期趋势</h2></div><div id="trendChart" class="trend-chart"></div></section>
+        <section class="rail-panel"><div class="section-title"><h2>标签分布</h2></div><div id="tagCloud"></div></section>
+        <section class="rail-panel ai-rail">
+          <div class="section-title"><h2>问日程本</h2></div>
+          <textarea id="aiQuestion" rows="2" placeholder="最近有哪些待推进的任务？" aria-label="向日程本提问"></textarea>
+          <button class="ghost-button" id="aiAskButton"></button><div id="aiAnswer" class="ai-answer"></div>
+        </section>
+      </aside>
+    </dialog>
+
+    <div id="toastHost" class="toast-host" aria-live="assertive"></div>
+
+    <dialog id="entryDialog" class="entry-dialog" aria-labelledby="dialogTitle">
+      <form method="dialog">
+        <div class="dialog-head">
+          <h2 id="dialogTitle">编辑记录</h2>
+          <button class="icon-button" type="button" aria-label="关闭" id="dialogClose"></button>
+        </div>
+        <div class="dialog-body">
+          <label>
+            <span>标题</span>
+            <textarea id="editTitle" class="compact-textarea" rows="1" required></textarea>
+          </label>
+          <div class="editor-tools" aria-label="编辑器视图">
+            <button class="chip-button" type="button" data-editor-mode="write">编辑</button>
+            <button class="chip-button" type="button" data-editor-mode="preview">预览</button>
+            <button class="chip-button" type="button" data-editor-mode="split">分栏</button>
+          </div>
+          <div id="editComposer" class="edit-composer mode-split">
+            <label class="edit-write-pane">
+              <span>内容</span>
+              <textarea id="editContent" rows="6"></textarea>
+            </label>
+            <section class="edit-preview-pane" aria-label="Markdown 实时预览">
+              <span>预览</span>
+              <div id="editPreview" class="markdown-body edit-preview"></div>
+            </section>
+          </div>
+          <div class="dialog-grid">
+            <label class="picker-field">
+              <span>类型</span>
+              <input id="editType" type="hidden" value="todo" />
+              <div class="visual-select" data-picker="editType"></div>
+            </label>
+            <label class="picker-field">
+              <span>状态</span>
+              <input id="editStatus" type="hidden" value="open" />
+              <div class="visual-select" data-picker="editStatus"></div>
+            </label>
+            <label class="picker-field">
+              <span>优先级</span>
+              <input id="editPriority" type="hidden" value="p2" />
+              <div class="visual-select" data-picker="editPriority"></div>
+            </label>
+            <label>
+              <span>日期</span>
+              <input id="editDate" type="date" required />
+            </label>
+            <label>
+              <span>截止</span>
+              <input id="editDue" type="datetime-local" />
+            </label>
+            <label>
+              <span>提醒</span>
+              <input id="editRemind" type="datetime-local" />
+            </label>
+            <label>
+              <span>项目</span>
+              <textarea id="editProject" class="compact-textarea" rows="1"></textarea>
+            </label>
+            <label>
+              <span>标签</span>
+              <textarea id="editTags" class="compact-textarea" rows="1"></textarea>
+            </label>
+          </div>
+          <details class="resource-editor">
+            <summary>科研资源</summary>
+            <div class="dialog-grid">
+              <label>
+                <span>本地文件</span>
+                <textarea id="editResourceFiles" class="compact-textarea" rows="1" placeholder="每行一个文件路径或图片链接"></textarea>
+              </label>
+              <label>
+                <span>实验目录</span>
+                <textarea id="editResourceDirs" class="compact-textarea" rows="1" placeholder="每行一个实验输出目录"></textarea>
+              </label>
+              <label>
+                <span>Git commit</span>
+                <textarea id="editGitCommit" class="compact-textarea" rows="1" placeholder="commit hash / branch / repo"></textarea>
+              </label>
+              <label>
+                <span>wandb / swanlab</span>
+                <textarea id="editTrackers" class="compact-textarea" rows="1" placeholder="每行一个实验追踪链接"></textarea>
+              </label>
+            </div>
+          </details>
+          <section class="similar-panel">
+            <div class="section-title tight"><h2>相似记录</h2></div>
+            <div id="similarEntries" class="similar-list"></div>
+          </section>
+        </div>
+        <div class="dialog-actions">
+          <button class="danger-button" id="deleteEntryButton" type="button"></button>
+          <span></span>
+          <button class="ghost-button" value="cancel" type="button" id="cancelEditButton">取消</button>
+          <button class="primary-button" id="saveEntryButton" type="submit"></button>
+        </div>
+      </form>
+    </dialog>
+
+    <script src="/vendor/markdown-it.min.js"></script>
+    <script src="/js/common.js" defer></script>
+    <script src="/js/markdown.js" defer></script>
+    <script src="/js/daybook.js" defer></script>
+    <script src="/js/ie_gpu.js" defer></script>
+    <script src="/js/gpu_charts.js" defer></script>
+    <script src="/js/ie_gpu_views.js" defer></script>
+    <script src="/vendor/seti/theme.js" defer></script>
+    <script src="/js/ie_file_types.js" defer></script>
+    <script src="/js/ie_code_surface.js" defer></script>
+    <script src="/js/ie_file_editor.js" defer></script>
+    <script src="/js/ie_file_terminal.js" defer></script>
+    <script src="/js/ie_file_actions.js" defer></script>
+    <script src="/js/ie_file_deletions.js" defer></script>
+    <script src="/js/panel_resize.js" defer></script>
+    <script src="/js/ie_files.js" defer></script>
+    <script src="/js/group_gpu.js" defer></script>
+    <script src="/js/agent.js" defer></script>
+    <script src="/js/ui_selects.js" defer></script>
+    <script src="/js/workspace.js" defer></script>
+    <script src="/js/main.js" defer></script>
+  </body>
+</html>
