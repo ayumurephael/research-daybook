@@ -286,7 +286,8 @@ else
 fi
 printf '__PROCESS_DETAILS__\n'
 pids=$(printf '%s\n' "$proc_data" | awk -F, '{gsub(/ /,"",$2); if ($2 ~ /^[0-9]+$/) {if (seen[$2]++ == 0) {printf "%s%s", sep, $2; sep=","}}}')
-if [ -n "$pids" ]; then ps -p "$pids" -o pid=,user=,pcpu=,pmem=,etime=,comm= 2>/dev/null || true; fi
+# ps defaults to an 8-character USER column and truncates logins with +.
+if [ -n "$pids" ]; then ps -ww -p "$pids" -o pid=,user:256=,pcpu=,pmem=,etime=,comm= 2>/dev/null || true; fi
 printf '__GPU_XML__\n'
 nvidia-smi -q -x 2>/dev/null || true
 """

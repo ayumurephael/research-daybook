@@ -130,14 +130,16 @@ function cardBody(server, gpu, key) {
 function renderGpuUnit(server, gpu, mixedModel) {
   const key = deviceKey(server,gpu), open = openDevices.has(key), status = gpuStatus(gpu);
   const programs = programsOn(gpu);
-  const free = gpu.memory_free_mib, total = gpu.memory_total_mib;
-  const pct = total > 0 && free != null ? Math.min(100, Math.max(0, free / total * 100)) : null;
+  const used = gpu.memory_used_mib, free = gpu.memory_free_mib, total = gpu.memory_total_mib;
+  const pct = total > 0 && used != null ? Math.min(100, Math.max(0, used / total * 100)) : null;
+  const freePct = total > 0 && free != null ? Math.min(100 - (pct ?? 0), Math.max(0, free / total * 100)) : null;
   const load = gpu.utilization_gpu_pct;
   return `<details class="ie-gpu-unit" data-ui-key="${escapeAttribute(key)}" data-unit-port="${escapeAttribute(server.port)}" data-unit-index="${escapeAttribute(gpu.index)}" ${open ? "open" : ""}>
     <summary class="unit-summary" title="展开或收起 GPU ${escapeAttribute(gpu.index)} 的进程">
       <span class="unit-identity"><strong>GPU ${escapeHtml(gpu.index)}</strong><span class="unit-state ${status}"><i></i>${gpuStatusText(status)}</span>${mixedModel ? `<small>${escapeHtml(modelName(gpu.name))}</small>` : ""}</span>
-      <span class="unit-memory"><span class="unit-reading"><span class="unit-mobile-label">可用显存 </span><b>${free == null ? "—" : obsNumber(free / 1024,1)}</b><small> / ${total == null ? "—" : obsNumber(total / 1024,1)} GiB</small></span>
-        <span class="unit-meter${pct == null ? " unavailable" : ""}" aria-hidden="true"><i style="width:${pct ?? 0}%"></i></span></span>
+      <span class="unit-memory" title="${escapeAttribute(`红色：已用 ${gpuGib(used)} / 总计 ${gpuGib(total)}；绿色：可用 ${gpuGib(free)}；底色：保留或未知`)}"><span class="unit-reading"><span class="unit-mobile-label">已用显存 </span><b>${used == null ? "—" : obsNumber(used / 1024,1)}</b><small> / ${total == null ? "—" : obsNumber(total / 1024,1)} GiB</small></span>
+        <span class="unit-meter${pct == null || freePct == null ? " unavailable" : ""}" aria-hidden="true"><i class="unit-meter-used" style="width:${pct ?? 0}%"></i><i class="unit-meter-free" style="width:${freePct ?? 0}%"></i></span>
+        <small class="unit-memory-free">可用 ${gpuGib(free)}</small></span>
       <span class="unit-compute"><span class="unit-mobile-label">负载 </span>${obsNumber(load,0,"%")}</span>
       <span class="unit-programs">${previewPrograms(gpu,state.gpu.search.trim().toLowerCase())}</span>
       <span class="unit-open"><span>${programs ? `${programs.length} 个进程` : "查看"}</span>${icon("chevron-down")}</span>
@@ -155,7 +157,7 @@ function renderNode(server) {
       <span class="node-name"><strong>${escapeHtml(host)}</strong><span><code>SSH ${escapeHtml(server.port)}</code>${models.length ? `<i></i>${escapeHtml(models.join(" · "))}` : ""}</span></span>
       <span class="node-count">${server.ok ? countLabel : "未连接"}</span><span class="node-chevron">${icon("chevron-down")}</span></summary>
     ${!server.ok ? `<div class="node-error">${icon("triangle-alert")}<span>${escapeHtml(server.error || "此入口未返回数据")}</span></div>` :
-      devices.length ? `<div class="unit-labels" aria-hidden="true"><span>设备</span><span>可用 / 总显存</span><span>GPU 负载</span><span>程序 / 用户</span><span></span></div>
+      devices.length ? `<div class="unit-labels" aria-hidden="true"><span>设备</span><span>已用 / 总显存</span><span>GPU 负载</span><span>程序 / 用户</span><span></span></div>
       <div class="node-units">${devices.map(gpu => renderGpuUnit(server,gpu,models.length > 1)).join("")}</div>` : '<p class="unit-empty">此入口未返回 GPU</p>'}</details>
     <button class="node-info" ${deviceAttributes(server)} aria-label="${escapeAttribute(host)} 主机详情" title="主机详情">${icon("settings")}</button></section>`;
 }
