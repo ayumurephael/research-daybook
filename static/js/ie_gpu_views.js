@@ -150,12 +150,13 @@ function renderNode(server) {
   const devices = server.gpus || [], models = [...new Set((source.gpus || []).map(gpu => modelName(gpu.name)))];
   const host = nodeName(server), key = nodeKey(server), opened = !closedNodes.has(key);
   const count = source.gpus?.length || 0;
+  const idle = (source.gpus || []).filter(gpu => gpuStatus(gpu) === "idle").length;
   const countLabel = devices.length === count ? `${count} 张 GPU` : `${devices.length} / ${count} 张 GPU`;
   return `<section class="ie-node${!server.ok ? " node-offline" : ""}" aria-label="${escapeAttribute(host)}">
     <details class="ie-node-fold" data-node-key="${escapeAttribute(key)}" data-ui-key="host-${escapeAttribute(key)}"${opened ? " open" : ""}>
     <summary class="node-heading"><span class="node-mark" aria-hidden="true">${icon("server")}</span>
       <span class="node-name"><strong>${escapeHtml(host)}</strong><span><code>SSH ${escapeHtml(server.port)}</code>${models.length ? `<i></i>${escapeHtml(models.join(" · "))}` : ""}</span></span>
-      <span class="node-count">${server.ok ? countLabel : "未连接"}</span><span class="node-chevron">${icon("chevron-down")}</span></summary>
+      <span class="node-count">${idle ? `<span class="node-idle">空闲 ${idle}</span>` : ""}${server.ok ? countLabel : "未连接"}</span><span class="node-chevron">${icon("chevron-down")}</span></summary>
     ${!server.ok ? `<div class="node-error">${icon("triangle-alert")}<span>${escapeHtml(server.error || "此入口未返回数据")}</span></div>` :
       devices.length ? `<div class="unit-labels" aria-hidden="true"><span>设备</span><span>已用 / 总显存</span><span>GPU 负载</span><span>程序 / 用户</span><span></span></div>
       <div class="node-units">${devices.map(gpu => renderGpuUnit(server,gpu,models.length > 1)).join("")}</div>` : '<p class="unit-empty">此入口未返回 GPU</p>'}</details>

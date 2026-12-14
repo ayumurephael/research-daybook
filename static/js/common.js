@@ -139,6 +139,8 @@ const quickFilters = {
 };
 
 const icons = {
+  home: `<path d="m3 10 9-7 9 7v10H3V10Zm6 10v-7h6v7"/>`,
+  drive: `<path d="m3 13 3-9h12l3 9"/><rect x="2.5" y="12" width="19" height="8" rx="2"/><path d="M6 16h.1M10 16h.1"/>`,
   "more-horizontal": `<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>`,
   "calendar-days": `<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/>`,
   calendar: `<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 11h18"/>`,
@@ -200,7 +202,7 @@ function icon(name) {
 }
 
 function autoResizeTextarea(textarea) {
-  if (!(textarea instanceof HTMLTextAreaElement)) return;
+  if (!(textarea instanceof HTMLTextAreaElement) || textarea.closest(".rf-code-stack, .xterm")) return;
   const computed = window.getComputedStyle(textarea);
   const maxHeight = Number.parseFloat(computed.maxHeight);
   textarea.style.height = "auto";

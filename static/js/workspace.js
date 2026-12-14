@@ -54,13 +54,40 @@
     window.scrollTo({ top: 0, behavior: "instant" });
     viewAnimation?.cancel();
     if (!reducedMotion.matches) {
-      viewAnimation = content.animate([{ opacity: .68 }, { opacity: 1 }], {
-        duration: 170,
+      viewAnimation = content.animate([{ opacity: .58, translate: "0 5px" }, { opacity: 1, translate: "0 0" }], {
+        duration: 205,
         easing: "cubic-bezier(.2,.7,.25,1)",
       });
     }
   }
-  window.daybookWorkspace = { snapshot, restore, enterView };
+  function watchTranscript(transcript) {
+    const jump = document.getElementById("agentJump");
+    if (!jump || !transcript || !transcript.querySelector(".agent-message")) return;
+    const update = () => {
+      jump.hidden = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 64;
+    };
+    transcript.addEventListener("scroll", update, { passive: true });
+    jump.addEventListener("click", () => {
+      transcript.scrollTo({ top: transcript.scrollHeight, behavior: reducedMotion.matches ? "instant" : "smooth" });
+      document.getElementById("agentComposer")?.focus({ preventScroll: true });
+    });
+    update();
+  }
+  window.daybookWorkspace = { snapshot, restore, enterView, watchTranscript };
+
+  const app = document.getElementById("app");
+  const back = document.getElementById("backToTop");
+  function updateScroll() {
+    app.toggleAttribute("data-scrolled", window.scrollY > 6);
+    back.hidden = window.scrollY < innerHeight * .7;
+  }
+  window.addEventListener("scroll", updateScroll, { passive: true });
+  window.addEventListener("resize", updateScroll);
+  back.addEventListener("click", () => {
+    document.getElementById("viewTitle").focus({preventScroll:true});
+    window.scrollTo({top:0, behavior:reducedMotion.matches ? "instant" : "smooth"});
+  });
+  updateScroll();
 
   function setNavigationOpen(open) {
     sidebar.dataset.open = String(open);
@@ -155,7 +182,7 @@
       if (!disclosure.isConnected || !disclosure.open) return;
       if (!reducedMotion.matches) {
         for (const child of disclosure.children) {
-          if (child !== summary) child.animate([{ opacity: .42 }, { opacity: 1 }], { duration: 165, easing: "ease-out" });
+          if (child !== summary) child.animate([{ opacity: .5, translate: "0 -4px" }, { opacity: 1, translate: "0 0" }], { duration: 170, easing: "ease-out" });
         }
       }
       if (disclosure.id === "capturePanel") {
@@ -177,7 +204,7 @@
       capture.querySelector("summary").focus({ preventScroll: true });
       event.preventDefault(); event.stopImmediatePropagation(); return;
     }
-    const day = event.target.closest(".calendar-cell");
+    const day = event.target.closest(".calendar-cell, .week-bars button");
     const shift = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[event.key];
     if (day && shift && !event.altKey && !event.ctrlKey && !event.metaKey) {
       event.preventDefault();
@@ -185,7 +212,7 @@
       date.setDate(date.getDate() + shift);
       const iso = ymd(date);
       selectDay(iso);
-      document.querySelector(`.calendar-cell[data-date="${CSS.escape(iso)}"]`)?.focus();
+      document.querySelector(`.calendar-cell[data-date="${CSS.escape(iso)}"], .week-bars button[data-date="${CSS.escape(iso)}"]`)?.focus({ preventScroll: false });
       return;
     }
     if (event.key === "Escape" && drawer.open) {

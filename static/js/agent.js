@@ -276,9 +276,9 @@ function renderAgent() {
   const activeTasks = state.agent.tasks.filter(task => task.status === "active").length;
   const recentEvents = [...state.agent.events].reverse().slice(0, 8);
   const suggestions = [
-    ["notebook", "回顾研究进展", "总结最近 7 天的研究进展和未解决问题"],
-    ["target", "安排今日待办", "把今天所有未完成的 P1 待办列出来"],
-    ["lightbulb", "梳理未解问题", "按项目梳理尚未解决的问题，并列出可以着手的下一步"],
+    ["notebook", "回顾研究进展", "汇总近七天的记录", "总结最近 7 天的研究进展和未解决问题"],
+    ["target", "安排今日待办", "优先处理重要任务", "把今天所有未完成的 P1 待办列出来"],
+    ["lightbulb", "梳理未解问题", "按项目整理下一步", "按项目梳理尚未解决的问题，并列出可以着手的下一步"],
   ];
   return `<div class="agent-page span-2">
     ${state.agent.error ? `<div class="agent-error">${escapeHtml(state.agent.error)}</div>` : ""}
@@ -289,10 +289,17 @@ function renderAgent() {
       <details class="agent-conversation-tools" data-ui-key="agent-search"><summary>查找历史会话</summary><div><input id="agentConversationSearch" aria-label="会话标题关键词" placeholder="会话标题关键词" /><button class="ghost-button" id="agentSearchConversations">搜索</button><button class="text-button" id="agentMoreConversations">更多会话</button></div></details>
       <div class="agent-transcript" id="agentTranscript">
         ${state.agent.hasMore ? '<button class="text-button" id="agentOlderMessages">加载更早消息</button>' : ""}
-        ${state.agent.messages.length ? state.agent.messages.map(renderAgentMessage).join("") : `<div class="agent-welcome"><span>${icon("sparkles")}</span><h3>从一个问题开始</h3><div>${suggestions.map(([glyph,title,prompt]) => `<button type="button" data-agent-prompt="${escapeAttribute(prompt)}" title="${escapeAttribute(prompt)}">${icon(glyph)}<span>${title}</span>${icon("chevron-right")}</button>`).join("")}</div></div>`}
+        ${state.agent.messages.length ? state.agent.messages.map(renderAgentMessage).join("") : `<div class="agent-welcome">
+          <span aria-hidden="true">${icon("sparkles")}</span>
+          <h3>今天想探讨什么？</h3>
+          <p>可以直接提问，也可以上传论文、数据或图片。</p>
+          <div>${suggestions.map(([glyph,title,detail,prompt]) => `<button type="button" data-agent-prompt="${escapeAttribute(prompt)}" title="${escapeAttribute(prompt)}">
+            ${icon(glyph)}<span>${title}<small>${detail}</small></span>${icon("chevron-right")}</button>`).join("")}</div>
+        </div>`}
         ${state.agent.sending ? `<article class="agent-message assistant thinking"><div class="agent-message-meta"><span>AGENT</span></div><div class="agent-thinking"><i></i><i></i><i></i><span>正在生成回答</span></div></article>` : ""}
       </div>
-      <footer class="agent-composer-wrap">${renderAgentFileTray()}<textarea id="agentComposer" aria-label="发送给智能助手的消息" rows="2" maxlength="50000" placeholder="输入问题，或拖入文件与图片…" ${state.agent.sending ? "disabled" : ""}>${escapeHtml(state.agent.draft)}</textarea><div class="agent-composer-toolbar">${renderAgentUploadControls()}<button class="primary-button" id="agentSendButton" ${state.agent.sending || state.agent.uploading ? "disabled" : ""}>${icon("arrow-up")}发送</button></div><p class="agent-composer-hint">Enter 发送 · Shift Enter 换行 · 批量修改与删除前会确认</p></footer>
+      <div class="agent-jump"><button type="button" id="agentJump" hidden>${icon("arrow-up")}回到最新</button></div>
+      <footer class="agent-composer-wrap">${renderAgentFileTray()}<textarea id="agentComposer" aria-label="发送给智能助手的消息" rows="2" maxlength="50000" placeholder="输入问题，或拖入文件与图片…" ${state.agent.sending ? "disabled" : ""}>${escapeHtml(state.agent.draft)}</textarea><div class="agent-composer-toolbar">${renderAgentUploadControls()}<button class="primary-button" id="agentSendButton" ${state.agent.sending || state.agent.uploading ? "disabled" : ""}>${icon("arrow-up")}发送</button></div><p class="agent-composer-hint">Enter 发送 · Shift + Enter 换行 · 批量修改、归档和删除前会确认</p></footer>
     </section>
     <details class="agent-operation-details" id="agentOperationDetails" data-ui-key="agent-operations" ${state.agent.operationsOpen ? "open" : ""}><summary><span>后台任务与通知</span><span>${activeTasks} 个活动任务${status.unreadEvents ? ` · ${status.unreadEvents} 条未读` : ""}</span></summary><aside class="agent-operations">
       <section class="panel agent-task-panel"><div class="section-title"><h2>后台任务</h2><span>${status.runner ? "执行器运行中" : "执行器未启动"}</span></div><div class="agent-task-list">${state.agent.tasks.length ? state.agent.tasks.map(renderAgentTask).join("") : empty("尚未创建后台任务")}</div></section>
@@ -328,7 +335,7 @@ function streamAgentDelta(text) {
     state.agent.streamFrame=null;
     const transcript=$("#agentTranscript"),node=$('[data-stream-message="true"] .agent-message-content');
     if (!node || !transcript) return;
-    const bottom=transcript.scrollHeight-transcript.scrollTop-transcript.clientHeight<180;
+    const bottom=transcript.scrollHeight-transcript.scrollTop-transcript.clientHeight<64;
     node.innerHTML=renderMarkdown(current.content);
     if (bottom) transcript.scrollTop=transcript.scrollHeight;
   });
@@ -379,9 +386,25 @@ async function sendAgentMessage() {
 }
 
 async function loadOlderAgentMessages() {
-  const first=state.agent.messages.find(m=>typeof m.id==="number");if(!first)return;
-  const p=await api("/api/agent/conversations/"+encodeURIComponent(state.agent.conversationId)+"?before="+first.id);
-  state.agent.messages=[...(p.messages || []),...state.agent.messages];state.agent.hasMore=p.hasMore;renderContent();
+  const conversation = state.agent.conversationId;
+  const first = state.agent.messages.find(message => typeof message.id === "number");
+  if (!first) return;
+  const button = $("#agentOlderMessages");
+  if (button) button.disabled = true;
+  try {
+    const result = await api("/api/agent/conversations/" + encodeURIComponent(conversation) + "?before=" + first.id);
+    if (state.agent.conversationId !== conversation || !state.agent.messages.includes(first)) return;
+    const current = $("#agentTranscript");
+    const distance = current && current.scrollHeight - current.scrollTop;
+    state.agent.messages = [...(result.messages || []), ...state.agent.messages];
+    state.agent.hasMore = result.hasMore;
+    if (!current) return;
+    renderContent();
+    const transcript = $("#agentTranscript");
+    if (transcript) transcript.scrollTop = transcript.scrollHeight - distance;
+  } finally {
+    if (button) button.disabled = false;
+  }
 }
 async function moreAgentConversations(reset=false) {
   const search=$("#agentConversationSearch")?.value || "";
@@ -398,7 +421,7 @@ function renderAgentFileTray() {
   return `<div class="agent-attachment-tray">${state.agent.attachments.map(f=>`<span><strong>${escapeHtml(f.name)}</strong><small>${Math.ceil(f.bytes/1024)} KB · 已解析</small><button type="button" class="ghost-button" data-agent-remove-file="${f.id}">×</button></span>`).join("")}</div>`;
 }
 function renderAgentUploadControls() {
-  return `<div class="agent-file-controls"><label class="ghost-button" for="agentAttachments">${icon("upload")}上传文件</label><input class="hidden" id="agentAttachments" type="file" multiple accept=".pdf,.docx,.txt,.md,.markdown,.csv,.xlsx,.png,.jpg,.jpeg,.gif,.webp,.bmp" /><label class="agent-thinking-toggle"><input type="checkbox" id="agentThinking" ${state.agent.thinking ? "checked" : ""} />思考模式</label><span id="agentThinkingStatus">${state.agent.uploading ? "正在本机解析…" : ""}</span>${state.agent.sending ? '<button class="danger-button" id="agentStopButton">停止生成</button>' : ""}</div>`;
+  return `<div class="agent-file-controls"><button type="button" class="ghost-button" id="agentUploadButton" ${state.agent.uploading || state.agent.sending ? "disabled" : ""}>${icon("upload")}上传文件</button><input class="hidden" id="agentAttachments" type="file" multiple accept=".pdf,.docx,.txt,.md,.markdown,.csv,.xlsx,.png,.jpg,.jpeg,.gif,.webp,.bmp" /><label class="agent-thinking-toggle"><input type="checkbox" id="agentThinking" ${state.agent.thinking ? "checked" : ""} />思考模式</label><span id="agentThinkingStatus">${state.agent.uploading ? "正在本机解析…" : ""}</span>${state.agent.sending ? '<button class="danger-button" id="agentStopButton">停止生成</button>' : ""}</div>`;
 }
 function renderActionPreview(preview) {
   if(!preview)return "";

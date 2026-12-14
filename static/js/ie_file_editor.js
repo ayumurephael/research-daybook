@@ -27,7 +27,7 @@
       this.host.addEventListener("keydown", event => this.keydown(event));
     }
 
-    get scope() { return `${this.explorer.account}:${this.explorer.port}:`; }
+    get scope() { return JSON.stringify([this.explorer.account, this.explorer.port, this.explorer.basePath()]); }
     get tab() { return this.tabs.get(this.active); }
     get dirty() { return [...this.tabs.values()].some(tab => this.isDirty(tab)); }
     isDirty(tab) { return !!tab.area && tab.area.value !== tab.baseline; }
@@ -141,7 +141,7 @@
           <div class="rf-editor-surface">
             ${tab.loading ? '<div class="rf-empty" role="status"><span class="loading-indicator" aria-hidden="true"></span>正在读取文件…</div>' :
               text ? '<div class="rf-text-area"><pre class="rf-line-numbers" aria-hidden="true"></pre><div class="rf-code-stack"><span class="rf-current-line" aria-hidden="true" hidden></span><pre class="rf-highlight" aria-hidden="true"><code></code></pre><textarea spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" wrap="off"></textarea></div></div>' :
-                `<div class="rf-empty"><span class="rf-empty-icon">${daybookFileTypes.glyph(item.name,item.kind)}</span><strong>${h(item.name)}</strong><p>${h(tab.message || readOnly[data?.readOnly] || "")}</p>${item.kind === "file" ? this.explorer.downloadLink(item, "rf-button") : ""}</div>`}
+                `<div class="rf-empty"><span class="rf-empty-icon">${daybookFileTypes.glyph(item.name,item.kind)}</span><strong>${h(item.name)}</strong><p>${h(tab.message || readOnly[data?.readOnly] || "")}</p>${item.kind === "file" ? this.explorer.downloadLink(item, "rf-button", "", tab) : ""}</div>`}
           </div>
           <aside class="rf-properties" aria-label="文件属性" ${tab.props ? "" : "hidden"}></aside>
         </div>
@@ -250,7 +250,7 @@
         tab.baseline = result.text;
         tab.wasDirty = this.isDirty(tab);
         this.drawProperties(tab);
-        this.explorer.updateItem(result.item, tab.account, tab.port);
+        this.explorer.updateItem(result.item, tab.account, tab.port, tab.root);
         this.notice(tab, "已保存到服务器。");
       } catch (error) {
         this.notice(tab, error.message, true);

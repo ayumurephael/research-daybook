@@ -308,13 +308,16 @@ class DaybookHandler(BaseHTTPRequestHandler):
         if action == "config":
             self.send_json(IE_FILES.options())
             return
-        if action not in {"list", "stat", "document", "preview", "image", "search", "timeline", "download", "trash", "delete-jobs"}:
+        if action not in {"roots", "list", "stat", "document", "preview", "image", "search", "timeline", "download", "trash", "delete-jobs"}:
             self.send_error_json(HTTPStatus.NOT_FOUND, "Unknown file route")
             return
         account = query.get("account", [""])[0]
         port = query.get("port", [""])[0]
         relative = query.get("path", [""])[0]
         root = query.get("root", [""])[0]
+        if action == "roots":
+            self.send_json(IE_FILES.roots(account, port))
+            return
         if action == "delete-jobs":
             self.send_json(IE_DELETE_JOBS.list(account, port, root))
             return
@@ -367,7 +370,7 @@ class DaybookHandler(BaseHTTPRequestHandler):
         elif action in {"operations", "save"}:
             account, port = payload.get("account"), payload.get("port")
             event = "save" if action == "save" else payload.get("action")
-            if event == "delete" and not payload.get("root"):
+            if not payload.get("root"):
                 raise ie_files.FileWorkspaceError("请先确认当前账号目录并重新打开项目。")
             deadline = time.monotonic() + ie_files.SINGLE_DELETE_SECONDS if event == "delete" and payload.get("kind") == "file" else None
             with IE_FILES.connect(account, port, payload.get("root"), deadline=deadline) as files:
@@ -399,6 +402,8 @@ class DaybookHandler(BaseHTTPRequestHandler):
             raise ie_files.FileWorkspaceError("单个文件最多上传 128 MiB。", HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
         account, port = query.get("account", [""])[0], query.get("port", [""])[0]
         path, name = query.get("path", [""])[0], query.get("name", [""])[0]
+        if not query.get("root", [""])[0]:
+            raise ie_files.FileWorkspaceError("请先选择上传的存储位置。")
         with IE_FILES.connect(account, port, query.get("root", [""])[0]) as files:
             with IE_FILES.changing(files.root, "upload", {"path": path, "name": name}):
                 result = files.upload(path, name, length, self.rfile)

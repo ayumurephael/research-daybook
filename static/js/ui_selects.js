@@ -124,7 +124,20 @@
   }, true);
   window.addEventListener("resize", position);
   window.addEventListener("scroll", position, true);
-  new MutationObserver(() => enhance()).observe(document.body, { childList: true, subtree: true });
+  new MutationObserver(records => {
+    let scan = false;
+    for (const record of records) {
+      if (record.type === "attributes") {
+        const select = record.target;
+        if (select.disabled && openMenu?.select === select) close();
+        update(select);
+      } else if (!scan) {
+        scan = [...record.addedNodes].some(node => node.nodeType === 1 && (node.matches("select") || node.querySelector("select")));
+      }
+    }
+    if (scan) enhance();
+    else if (openMenu && !openMenu.select.isConnected) close();
+  }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled"] });
   enhance();
   window.daybookUiMenusOpen = () => Boolean(openMenu || document.querySelector(".gpu-select.open, .visual-select.open, .record-menu[open]"));
 })();

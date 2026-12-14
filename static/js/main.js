@@ -106,7 +106,13 @@ document.addEventListener("click", async (event) => {
   if (target.dataset.date) {
     const date = target.dataset.date;
     const calendarCell = target.matches(".calendar-cell");
+    const weekControl = target.closest("#dayWeek") && event.detail === 0;
+    const weekStep = target.matches(".week-step") && target.getAttribute("aria-label");
     selectDay(date);
+    if (weekControl) {
+      const selector = weekStep ? `.week-step[aria-label="${weekStep}"]` : '.week-bars [aria-pressed="true"]';
+      $(selector)?.focus({ preventScroll: true });
+    }
     if (calendarCell) $(`.calendar-cell[data-date="${CSS.escape(date)}"]`)?.focus({ preventScroll: true });
     return;
   }
@@ -197,10 +203,15 @@ document.addEventListener("click", async (event) => {
     return;
   }
 
+  if (target.id === "agentUploadButton") {
+    $("#agentAttachments")?.click();
+    return;
+  }
   if (target.dataset.agentPrompt) {
     const composer = $("#agentComposer");
     if (composer) {
-      composer.value = target.dataset.agentPrompt;
+      composer.value = [composer.value.trimEnd(), target.dataset.agentPrompt].filter(Boolean).join("\n");
+      saveAgentDraft(composer.value);
       composer.focus();
       autoResizeTextarea(composer);
     }

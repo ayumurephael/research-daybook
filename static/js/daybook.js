@@ -156,6 +156,11 @@ function renderViewChrome() {
 
 function renderStaticButtons() {
   $("#searchIcon").innerHTML = icon("search");
+  $("#overviewButton").innerHTML = `${icon("chart")}概览`;
+  $("#dayNoteIcon").innerHTML = icon("notebook");
+  $("#dayTodoIcon").innerHTML = icon("target");
+  $("#dayDoneIcon").innerHTML = icon("circle-check");
+  $("#backToTop").innerHTML = icon("arrow-up");
   $("#notifyButton").innerHTML = icon("bell");
   $("#newEntryButton").innerHTML = `${icon("plus")}新记录`;
   $("#navigationToggle").innerHTML = `${icon("list")}栏目`;
@@ -387,7 +392,7 @@ function renderRail() {
 }
 
 function renderTagDonut(tags) {
-  const palette = ["#087f7b", "#36a99f", "#246bfe", "#e7a008", "#7757d6", "#9aa2ac"];
+  const palette = ["#205d49", "#8cab93", "#577986", "#ba893e", "#94655b", "#9d9a88"];
   const top = tags.slice(0, 6);
   const total = top.reduce((sum, tag) => sum + tag.count, 0) || 1;
   let offset = 25;
@@ -448,13 +453,13 @@ function renderTrendChart(rows, wide = false) {
   const tick = (i) => i === 0 || i === rows.length - 1 || (i % tickEvery === 0 && rows.length - 1 - i >= tickEvery / 2);
   const label = `${rows[0].date} 至 ${rows[rows.length-1].date} 的记录趋势；实线为全部记录，虚线为完成记录`;
   return `<svg class="record-trend-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeAttribute(label)}">
-    ${grid.map(ratio => {const y=bottom-ratio*(bottom-top);return `<line x1="${left}" y1="${y}" x2="${right}" y2="${y}" stroke="#e3e8f4" stroke-width="1"/><text x="${left-7}" y="${y+3}" fill="#59667d" font-size="${wide ? 11 : 10}" text-anchor="end">${Math.round(max*ratio)}</text>`;}).join("")}
-    <polygon points="${points[0][0]},${bottom} ${totalLine} ${points[points.length-1][0]},${bottom}" fill="#e9effe" opacity=".65"/>
-    <polyline points="${totalLine}" fill="none" stroke="#4e69c4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-    <polyline points="${doneLine}" fill="none" stroke="#8ca2d6" stroke-width="1.7" stroke-dasharray="4 4" stroke-linecap="round"/>
-    ${points.filter((_,index) => tick(index)).map(([x,y]) => `<circle cx="${x}" cy="${y}" r="2.4" fill="#4e69c4"/>`).join("")}
+    ${grid.map(ratio => {const y=bottom-ratio*(bottom-top);return `<line x1="${left}" y1="${y}" x2="${right}" y2="${y}" stroke="#e0e4da" stroke-width="1"/><text x="${left-7}" y="${y+3}" fill="#55675c" font-size="${wide ? 11 : 10}" text-anchor="end">${Math.round(max*ratio)}</text>`;}).join("")}
+    <polygon points="${points[0][0]},${bottom} ${totalLine} ${points[points.length-1][0]},${bottom}" fill="#dfede1" opacity=".65"/>
+    <polyline points="${totalLine}" fill="none" stroke="#24624e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="${doneLine}" fill="none" stroke="#b88a48" stroke-width="1.7" stroke-dasharray="4 4" stroke-linecap="round"/>
+    ${points.filter((_,index) => tick(index)).map(([x,y]) => `<circle cx="${x}" cy="${y}" r="2.4" fill="#24624e"/>`).join("")}
     ${rows.map((row, i) => `<rect x="${points[i][0] - (right-left)/Math.max(1,rows.length)/2}" y="${top}" width="${(right-left)/Math.max(1,rows.length)}" height="${bottom-top}" fill="transparent"><title>${escapeHtml(row.date)} · ${Number(row.total) || 0} 条记录 · 完成 ${Number(row.done) || 0} 条</title></rect>`).join("")}
-    ${rows.map((row,index) => tick(index) ? `<text x="${points[index][0]}" y="${height-6}" fill="#59667d" font-size="${wide ? 11 : 10}" text-anchor="${index===0 ? 'start' : index===rows.length-1 ? 'end' : 'middle'}">${escapeHtml(row.date.slice(5))}</text>` : "").join("")}
+    ${rows.map((row,index) => tick(index) ? `<text x="${points[index][0]}" y="${height-6}" fill="#55675c" font-size="${wide ? 11 : 10}" text-anchor="${index===0 ? 'start' : index===rows.length-1 ? 'end' : 'middle'}">${escapeHtml(row.date.slice(5))}</text>` : "").join("")}
   </svg>`;
 }
 
@@ -471,7 +476,7 @@ let renderedView = "";
 
 function renderContent() {
   const titles = {
-    today: ["今日", `${formatDate(state.selectedDate, { weekday: "long", year: "numeric", month: "long", day: "numeric" })}`],
+    today: [state.selectedDate === today() ? "今日" : "日程", `${formatDate(state.selectedDate, { weekday: "long", year: "numeric", month: "long", day: "numeric" })}`],
     agent: ["智能助手", "对话、资料与研究协作"],
     calendar: ["日历", "按记录日期查看"],
     inbox: ["收件箱", ""],
@@ -486,6 +491,7 @@ function renderContent() {
     gpuFiles: ["远程文件", ""],
   };
   $("#viewTitle").textContent = titles[state.view][0];
+  document.title = `${titles[state.view][0]} · Research Daybook`;
   $("#viewSubtitle").textContent = titles[state.view][1];
 
   const content = $("#content");
@@ -501,7 +507,7 @@ function renderContent() {
   const layout = routeChanged ? null : window.daybookWorkspace?.snapshot(content);
   const previousTranscript = $("#agentTranscript");
   const previousScroll = previousTranscript?.scrollTop || 0;
-  const atBottom = !previousTranscript || previousTranscript.scrollHeight - previousScroll - previousTranscript.clientHeight < 100;
+  const atBottom = !previousTranscript || previousTranscript.scrollHeight - previousScroll - previousTranscript.clientHeight < 64;
   const searching = state.search.trim() && !["settings", "groupGpu", "gpu", "agent", "trash"].includes(state.view);
   const todayData = !searching && state.view === "today" ? getDailyPlan() : null;
   updateTodayOverview(todayData);
@@ -523,8 +529,12 @@ function renderContent() {
   content.innerHTML = searching ? renderSearchResults() : views[state.view]();
   if (state.view === "agent") {
     const transcript = $("#agentTranscript");
-    if (transcript) transcript.scrollTop = atBottom || state.agent.renderedConversation !== state.agent.conversationId ? transcript.scrollHeight : previousScroll;
+    if (transcript && state.agent.messages.length) {
+      const switched = state.agent.renderedConversation !== state.agent.conversationId;
+      transcript.scrollTop = atBottom || switched ? transcript.scrollHeight : previousScroll;
+    }
     state.agent.renderedConversation = state.agent.conversationId;
+    window.daybookWorkspace?.watchTranscript(transcript);
   }
   if (layout) window.daybookWorkspace.restore(content, layout);
   if (routeChanged) window.daybookWorkspace?.enterView(content);
@@ -585,8 +595,26 @@ function renderActivityWeek(selected) {
     return { iso, n: counts.get(iso) || 0, label: "一二三四五六日"[i] };
   });
   const max = Math.max(1, ...days.map(d => d.n));
-  return `<span>一周记录</span><div class="week-bars" role="group" aria-label="按日查看本周记录">${days.map(d =>
-    `<button type="button" data-date="${d.iso}" aria-label="${d.iso}，${d.n} 条记录" title="${d.iso} · ${d.n} 条记录" aria-pressed="${selected === d.iso}"><i style="--height:${d.n ? Math.max(3, 22*d.n/max) : 1}px"></i><span>${d.label}</span></button>`).join("")}</div>`;
+  const offset = n => {
+    const date = new Date(`${selected}T12:00:00`);
+    date.setDate(date.getDate() + n);
+    return ymd(date);
+  };
+  const range = days.map(day => day.iso.slice(5).replace("-", "/"));
+  const weekly = days.reduce((sum, day) => sum + day.n, 0);
+  return `<div class="week-heading">
+    <h2>一周记录</h2><span>${range[0]} – ${range[6]} · ${weekly} 条</span>
+    <div>
+      ${selected !== today() ? `<button type="button" class="text-button week-now" data-date="${today()}">今天</button>` : ""}
+      <button type="button" class="icon-button week-step" data-date="${offset(-7)}" aria-label="上一周" title="上一周">${icon("chevron-left")}</button>
+      <button type="button" class="icon-button week-step" data-date="${offset(7)}" aria-label="下一周" title="下一周">${icon("chevron-right")}</button>
+    </div>
+  </div>
+    <div class="week-bars" role="group" aria-label="按日查看一周记录">${days.map(d =>
+      `<button type="button" data-date="${d.iso}" aria-label="${d.iso}，${d.n} 条记录" title="${d.iso} · ${d.n} 条记录" aria-pressed="${selected === d.iso}" ${d.iso === today() ? 'aria-current="date"' : ""}>
+        <span>周${d.label}</span><b>${Number(d.iso.slice(-2))}</b>
+        <i aria-hidden="true" style="--level:${d.n/max*100}%"></i>
+      </button>`).join("")}</div>`;
 }
 
 function updateTodayOverview(plan) {
@@ -920,7 +948,7 @@ function renderListWithBulk(items, emptyText) {
 }
 
 function typeColor(type) {
-  return { todo: "#246bfe", idea: "#e7a008", problem: "#d62f2f", log: "#168144" }[type] || "#8a929c";
+  return { todo: "#226148", idea: "#ac7a36", problem: "#ac5649", log: "#537482" }[type] || "#8a929c";
 }
 
 function sortSmart(a, b) {

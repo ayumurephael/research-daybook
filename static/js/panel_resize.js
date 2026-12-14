@@ -154,11 +154,11 @@
   const nav = document.getElementById("daybookNavigation");
   const navGrip = document.getElementById("navWidthGrip");
   if (app && nav && navGrip) new PanelResize(app,navGrip,nav,{
-    key:"daybookNavigationWidth", property:"--daybook-nav-width", initial:226, toggle:document.getElementById("navFoldButton"),
+    key:"daybookNavigationWidth", property:"--daybook-nav-width", initial:242, toggle:document.getElementById("navFoldButton"),
     limits:width => [184, Math.max(184, Math.min(416, Math.round(width * .32), width - 592))],
   });
   window.attachFileTreeResize = (frame,handle,panel) => new PanelResize(frame,handle,panel,{
-    key:"daybookFileTreeWidth", property:"--daybook-tree-width", initial:218,
+    key:"daybookFileTreeWidth", property:"--daybook-tree-width", initial:246,
     limits:width => [182, Math.max(182, Math.min(512, width - 370))],
   });
 })();

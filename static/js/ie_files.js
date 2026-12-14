@@ -63,6 +63,8 @@
     constructor(content) {
       this.account = "";
       this.port = "";
+      this.locations = [];
+      this.remoteRoot = "";
       this.path = "";
       this.mode = "files";
       this.query = "";
@@ -79,6 +81,11 @@
       this.root.setAttribute("aria-label", "THU IE GPU 文件管理");
       this.root.innerHTML = `
         <div class="rf-commandbar"><button type="button" class="rf-open-nav" aria-haspopup="dialog" aria-expanded="false" title="切换日程本栏目">${icon("list")}<span>栏目</span></button><div class="rf-connection"></div></div>
+        <div class="rf-storage">
+          <span>存储位置</span>
+          <div class="rf-roots" role="group" aria-label="选择存储位置"></div>
+          ${button("roots-refresh", "", "refresh", 'aria-label="重新检测存储位置" title="重新检测存储位置"', "rf-icon-button")}
+        </div>
         <div class="rf-delete-jobs" role="region" aria-label="远程删除进度" hidden></div>
         <div class="rf-workspace">
           <details id="ieFileTree" class="rf-tree" ${matchMedia("(min-width: 980px)").matches ? "open" : ""}>
@@ -153,7 +160,7 @@
     at(selector) { return this.root.querySelector(selector); }
 
     url(action, params = {}) {
-      return `${API}/${action}?${new URLSearchParams({ account: this.account, port: this.port, ...params })}`;
+      return `${API}/${action}?${new URLSearchParams({ account: this.account, port: this.port, root: this.remoteRoot, ...params })}`;
     }
 
     async readConfig() {
@@ -162,7 +169,6 @@
       this.draw();
       try {
         this.options = await api(`${API}/config`);
-        if (!this.root.isConnected) return;
         const saved = monitorSelection || {
           account: localStorage.getItem("ieFilesAccount"),
           port: localStorage.getItem("ieFilesPort"),
@@ -171,7 +177,7 @@
         this.account = this.options.accounts.find(item => item.id === saved.account)?.id || this.options.accounts[0].id;
         this.port = String(this.options.ports.find(item => String(item.port) === String(saved.port))?.port || this.options.ports[0].port);
         this.drawConnection();
-        await this.navigate("");
+        await this.readRoots();
       } catch (error) {
         this.configError = error.message;
         this.draw();
@@ -193,10 +199,86 @@
     }
 
     basePath() {
-      return this.remoteRoot || this.options?.accounts.find(a => a.id === this.account)?.home || "";
+      return this.remoteRoot;
+    }
+
+    get storageKey() { return `ieFilesRoot:${this.account}:${this.port}`; }
+
+    drawRoots() {
+      const strip = this.at(".rf-roots");
+      const focused = strip.contains(document.activeElement) ? document.activeElement.dataset.rfPath : "";
+      strip.innerHTML = this.locations.map(({ path, label, available, reason }) => `
+        <button type="button" class="rf-root" data-rf-action="root" data-rf-path="${attr(path)}"
+          ${["主目录", "数据盘"].includes(label) ? "data-standard" : ""}
+          aria-pressed="${this.remoteRoot === path}" title="${attr([path, reason].filter(Boolean).join(" · "))}"
+          ${!available || this.writing ? "disabled" : ""}>
+          ${icon(label === "主目录" ? "home" : "drive")}<b>${h(label)}</b><code>${h(path)}</code>
+          ${available ? "" : `<small>${h(reason)}</small>`}
+        </button>`).join("");
+      if (!this.locations.length) strip.textContent = this.loading ? "正在检测目录…" : "尚未选择目录";
+      if (focused) [...strip.children].find(node => node.dataset.rfPath === focused)?.focus({preventScroll:true});
+      if (strip.dataset.active !== this.remoteRoot) {
+        strip.dataset.active = this.remoteRoot;
+        strip.querySelector('[aria-pressed="true"]')?.scrollIntoView({block: "nearest", inline: "nearest"});
+      }
+      this.at('[data-rf-action="roots-refresh"]').disabled = Boolean(!this.account || this.writing || this.loading);
+    }
+
+    clearLocation() {
+      this.targetVersion++;
+      this.dirRequest?.abort();
+      this.remoteRoot = "";
+      this.deletions.sync();
+      this.data = this.rootItem = null;
+      this.path = this.selected = this.error = "";
+      this.mode = "files";
+      this.cache.clear();
+      this.parentReads.clear();
+      for (const request of this.expanding.values()) request.abort();
+      this.expanding.clear();
+      this.expanded = new Set([""]);
+      this.editor.showDirectory();
+      this.editor.drawTabs();
+      this.at(".rf-tree").scrollTop = 0;
+    }
+
+    async readRoots() {
+      this.clearLocation();
+      this.locations = [];
+      const version = this.targetVersion;
+      const request = this.dirRequest = new AbortController();
+      this.loading = true;
+      this.draw();
+      try {
+        const { roots } = await api(this.url("roots"), { signal: request.signal });
+        if (version !== this.targetVersion || request.signal.aborted) return;
+        this.locations = roots;
+        const saved = localStorage.getItem(this.storageKey);
+        const available = roots.filter(item => item.available);
+        const match = available.find(item => item.path === saved);
+        const next = match || available[0];
+        if (!next) throw new Error("此入口没有可访问的存储位置，请切换入口或检查目录配置。");
+        if (saved && !match) toast("上次使用的目录不可用，已打开 " + next.path);
+        await this.openRoot(next.path);
+      } catch (error) {
+        if (version !== this.targetVersion || request.signal.aborted) return;
+        this.error = error.message;
+        this.loading = false;
+        this.draw();
+      }
+    }
+
+    async openRoot(path) {
+      if (this.writing || !this.locations.some(item => item.available && item.path === path)) return;
+      this.clearLocation();
+      this.remoteRoot = path;
+      this.editor.drawTabs();
+      await this.navigate("");
+      if (this.remoteRoot === path && this.data) localStorage.setItem(this.storageKey, path);
     }
 
     async navigate(path, mode = "files", keepFilter = false) {
+      if (!this.remoteRoot) return;
       this.editor.showDirectory();
       const version = this.targetVersion;
       const request = new AbortController();
@@ -217,8 +299,8 @@
       try {
         const data = await api(this.url(mode === "trash" ? "trash" : "list", { path }), { signal: request.signal });
         if (version !== this.targetVersion || request.signal.aborted) return;
+        if (data.root !== this.remoteRoot) throw new Error("存储位置已变化，请重新检测目录。");
         this.data = data;
-        this.remoteRoot = data.root;
         this.deletions.sync();
         if (mode === "files") {
           this.addFolders(path, data);
@@ -299,9 +381,9 @@
         </div>${visible.slice(0, 120).map(child => item(child.path, child.name, depth + 1, child.kind)).join("")}
         ${visible.length > 120 ? button("open", `查看其余 ${visible.length - 120} 项`, "", attribute, "rf-tree-more") : ""}`;
       };
-      tree.innerHTML = item("", this.account || "账号目录", 0);
+      tree.innerHTML = this.remoteRoot ? item("", this.remoteRoot.split("/").at(-1), 0) : "";
       this.at(".rf-tree-footer").innerHTML = button("trash-view", "远程回收站", "trash",
-        `${this.mode === "trash" ? 'aria-current="location"' : ""} ${!this.account ? "disabled" : ""}`, "rf-tree-item");
+        `${this.mode === "trash" ? 'aria-current="location"' : ""} ${!this.remoteRoot ? "disabled" : ""}`, "rf-tree-item");
       tree.scrollTop = scroll;
       if (focused) [...tree.querySelectorAll("button")].find(el =>
         el.dataset.rfAction === focused.rfAction && el.dataset.rfPath === focused.rfPath
@@ -386,15 +468,18 @@
     }
 
     draw() {
+      this.drawRoots();
       this.drawTree();
       this.drawLocation();
       this.drawList();
       const badge = this.at(".rf-badge");
       if (this.options) {
-        badge.textContent = this.loading ? "目录读取中" : this.error ? "目录读取失败" : this.data ? "已读取目录" : "等待连接";
+        badge.textContent = this.loading ? "正在连接" : this.error ? "目录读取失败" : this.data ? "已连接" : "等待连接";
         badge.dataset.state = this.error ? "error" : this.data ? "ready" : "waiting";
       }
       this.filter.disabled = !this.data;
+      const terminal = this.at('[data-rf-action="terminal"]');
+      if (terminal) terminal.disabled = !this.remoteRoot;
       this.at(".rf-hidden").hidden = this.mode === "trash";
       this.at(".rf-create").hidden = this.mode === "trash";
       for (const element of this.root.querySelectorAll(".rf-create button, .rf-tree-tools button, .rf-targets select")) {
@@ -414,18 +499,7 @@
         this[target.dataset.rfTarget] = target.value;
         localStorage.setItem("ieFilesAccount", this.account);
         localStorage.setItem("ieFilesPort", this.port);
-        this.targetVersion++;
-        this.remoteRoot = "";
-        this.deletions.sync();
-        this.rootItem = null;
-        this.cache.clear();
-        this.parentReads.clear();
-        for (const request of this.expanding.values()) request.abort();
-        this.expanding.clear();
-        this.expanded = new Set([""]);
-        this.editor.showDirectory();
-        this.editor.drawTabs();
-        void this.navigate("");
+        void this.readRoots();
       } else if (target.matches("[data-rf-hidden]")) {
         this.hidden = target.checked;
         localStorage.setItem("ieFilesHidden", String(this.hidden));
@@ -443,6 +517,18 @@
       const next = select.value;
       select.value = this[select.dataset.rfTarget];
       select.dispatchEvent(new Event("change", { bubbles: true }));
+      this.confirmSwitch(() => {
+        select.value = next;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    }
+
+    confirmSwitch(proceed) {
+      if (!this.terminal.session && !this.terminal.connecting) {
+        this.terminal.close(false);
+        proceed();
+        return;
+      }
       this.returnFocus = document.activeElement;
       this.dialog.className = "rf-dialog";
       this.dialog.innerHTML = this.heading("切换 SSH 连接", "server") + `
@@ -451,8 +537,7 @@
       this.dialog.querySelector("[data-rf-confirm-switch]").addEventListener("click", () => {
         this.dialog.close();
         this.terminal.close(false);
-        select.value = next;
-        select.dispatchEvent(new Event("change", { bubbles: true }));
+        proceed();
       });
       this.dialog.showModal();
     }
@@ -464,6 +549,8 @@
       const { rfAction: action, rfPath: path, rfKey: key } = target.dataset;
       const item = key && this.data?.items.find(row => (row.id || row.path) === key);
       if (action !== "menu") closeMenu();
+      if (action === "root" && path !== this.remoteRoot) this.confirmSwitch(() => this.openRoot(path));
+      if (action === "roots-refresh") this.confirmSwitch(() => this.readRoots());
       if (action === "open") void this.navigate(path);
       if (action === "tree-file") {
         const child = this.treeItem(path);
@@ -482,7 +569,10 @@
       if (action === "up") void this.navigate(this.mode === "trash" ? "" : parent(this.path));
       if (action === "expand") void this.toggleFolder(path);
       if (action === "trash-view") void this.navigate("", "trash");
-      if (action === "refresh" && this.account) void this.navigate(this.path, this.mode, true);
+      if (action === "refresh" && this.account) {
+        if (this.remoteRoot) void this.navigate(this.path, this.mode, true);
+        else void this.readRoots();
+      }
       if (action === "refresh" && !this.account && this.configError) void this.readConfig();
       if (action === "mkdir" || action === "touch") this.operationDialog(action, null, target);
       if (action === "pick-upload") this.at("[data-rf-upload]").click();
@@ -506,8 +596,9 @@
       if (action === "close" && !this.dialogPending) this.dialog.close();
     }
 
-    downloadLink(item, className, role = "") {
-      return `<a class="${className}" href="${attr(this.url("download", { path: item.path, root: this.basePath() }))}" download ${role}>${icon("download")}下载文件</a>`;
+    downloadLink(item, className, role = "", source = null) {
+      const { account, port, root } = source || { account: this.account, port: this.port, root: this.remoteRoot };
+      return `<a class="${className}" href="${attr(this.url("download", { path: item.path, account, port, root }))}" download ${role}>${icon("download")}下载文件</a>`;
     }
 
     treeItem(path) {
@@ -566,6 +657,33 @@
       this.openMenu(item, trigger, inTrash, { x: Math.max(event.clientX + 6, treeEdge ? treeEdge - 13 : 0), y: event.clientY });
     }
 
+    navigateKeys(event, item) {
+      if (event.altKey || event.shiftKey || event.ctrlKey || event.metaKey) return false;
+      const control = event.target.closest("button.rf-tree-item, button.rf-name");
+      if (!control) return false;
+      const tree = control.classList.contains("rf-tree-item");
+      const key = event.key;
+      if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(key) &&
+          !(tree && ["ArrowLeft", "ArrowRight"].includes(key))) return false;
+      event.preventDefault();
+      const nodes = [...this.root.querySelectorAll(tree ? ".rf-tree-body .rf-tree-item" : ".rf-table button.rf-name")];
+      const index = nodes.indexOf(control);
+      if (key === "ArrowLeft" || key === "ArrowRight") {
+        const open = item.kind === "directory" && this.expanded.has(item.path);
+        if (item.kind === "directory" && open === (key === "ArrowLeft")) {
+          void this.toggleFolder(item.path);
+        } else if (key === "ArrowLeft") {
+          nodes.find(node => node.dataset.rfPath === parent(item.path))?.focus();
+        } else if (open && nodes[index + 1] && parent(nodes[index + 1].dataset.rfPath) === item.path) {
+          nodes[index + 1].focus();
+        }
+      } else {
+        const next = { ArrowUp: index - 1, ArrowDown: index + 1, Home: 0, End: nodes.length - 1 };
+        nodes[next[key]]?.focus();
+      }
+      return true;
+    }
+
     fileKeys(event) {
       if (event.isComposing || this.dialog.open || event.target.matches("input, textarea")) return;
       const context = this.contextItem(event.target);
@@ -576,7 +694,7 @@
         this.openMenu(item, trigger, inTrash);
         return;
       }
-      if (inTrash) return;
+      if (inTrash || this.navigateKeys(event, item)) return;
       const key = event.key.toLowerCase();
       let action;
       if (event.shiftKey && event.altKey) action = { r: "reveal", f: item.kind === "directory" ? "find" : "", c: "copy-path", l: "copy-relative" }[key];
@@ -796,8 +914,8 @@
       }
     }
 
-    updateItem(item, account, port) {
-      if (account !== this.account || port !== this.port) return;
+    updateItem(item, account, port, root = this.remoteRoot) {
+      if (account !== this.account || port !== this.port || root !== this.remoteRoot) return;
       const directory = parent(item.path);
       if (this.mode === "files" && this.path === directory && this.data) {
         this.data.items = this.data.items.map(candidate => candidate.path === item.path ? item : candidate);

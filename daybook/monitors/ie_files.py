@@ -35,6 +35,7 @@ TRASH_LIMIT = 200
 BUFFER_SIZE = 64 * 1024
 SINGLE_DELETE_SECONDS = 15
 SSH_IDLE_SECONDS = 90
+ROOTS_CONFIG = Path(__file__).resolve().parents[2] / "data" / "ie-file-roots.json"
 
 
 class FileWorkspaceError(RuntimeError):
@@ -60,6 +61,54 @@ def filename(value):
         raise FileWorkspaceError("请输入有效名称，最多 255 个 UTF-8 字节。")
     path_parts(value)
     return value
+
+
+def valid_root(path):
+    """Accept canonical absolute directory names, never the filesystem root."""
+    return (isinstance(path, str) and 1 < len(path) <= 4096 and path.startswith("/")
+            and all(part and part not in {".", "..", TRASH} and not part.startswith(UPLOAD_PREFIX)
+                    for part in path[1:].split("/"))
+            and not any(ord(ch) < 32 or ord(ch) == 127 for ch in path))
+
+
+def extra_roots(username, port):
+    try:
+        config = json.loads(ROOTS_CONFIG.read_text(encoding="utf-8-sig"))
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError) as exc:
+        raise FileWorkspaceError("无法读取 data/ie-file-roots.json，请检查文件和 JSON 格式。") from exc
+    options = config.get(username, {}) if isinstance(config, dict) else None
+    if not isinstance(options, dict):
+        raise FileWorkspaceError("请按账号和 SSH 端口配置 data/ie-file-roots.json。")
+    paths = []
+    for key in ("*", str(port)):
+        values = options.get(key, [])
+        if not isinstance(values, list):
+            raise FileWorkspaceError("额外目录应为路径数组，请核对 data/ie-file-roots.json。")
+        for value in values:
+            path = value.rstrip("/") if isinstance(value, str) else ""
+            if not valid_root(path):
+                raise FileWorkspaceError("额外目录需要有效的绝对路径，不可使用 / 或相对路径。")
+            paths.append(path)
+    return paths
+
+
+def root_candidates(client, account, port):
+    """Only local configuration and the authenticated login can grant a root."""
+    roots = {}
+    login = client.normalize(".")
+    if valid_root(login) and posixpath.basename(login) == account.username:
+        roots[login] = "主目录"
+    home = account.home.rstrip("/")
+    if valid_root(home):
+        roots.setdefault(home, "配置目录" if roots else "主目录")
+    data = f"/data1/{account.username}"
+    if valid_root(data):
+        roots.setdefault(data, "数据盘")
+    for path in extra_roots(account.username, port):
+        roots.setdefault(path, "扩展目录")
+    return roots
 
 
 def kind(attrs):
@@ -228,7 +277,7 @@ class FileWorkspace:
             old[1].cancel()
             old[0].close()
 
-    def _open_files(self, key, config, account, port, deadline):
+    def _open_sftp(self, key, config, account, port, deadline):
         with self.guard:
             cached = self.idle_ssh.pop(key, None)
         if cached:
@@ -248,16 +297,7 @@ class FileWorkspace:
                 with ssh_deadline(ssh, deadline):
                     client = ssh.open_sftp()
                     client.get_channel().settimeout(25)
-                    try:
-                        files = RemoteFiles(client, account.home)
-                    except FileNotFoundError:
-                        login_home = client.normalize(".")
-                        if posixpath.basename(login_home) != account.username:
-                            raise FileWorkspaceError("无法确认这个入口的账号目录，请核对连接配置。", HTTPStatus.NOT_FOUND)
-                        files = RemoteFiles(client, login_home)
-                    files.ssh = ssh
-                    files.username = account.username
-                return ssh, client, files
+                return ssh, client
             except (EOFError, OSError, ie_gpu.paramiko.SSHException):
                 ssh.close()
                 if not reused:
@@ -269,7 +309,7 @@ class FileWorkspace:
                 raise
 
     @contextmanager
-    def connect(self, account_id, port, expected_root=None, *, deadline=None):
+    def _sftp(self, account_id, port, deadline=None):
         config, account, port = self.target(account_id, port)
         if not self.slots.acquire(timeout=2):
             raise FileWorkspaceError("文件服务正在处理其他请求，请稍等后重试。", HTTPStatus.SERVICE_UNAVAILABLE)
@@ -277,12 +317,11 @@ class FileWorkspace:
             with translate_remote_errors():
                 key = (config.ip, port, account.username, hashlib.sha256(account.password.encode()).digest())
                 setup_end = time.monotonic() + self.monitor.connect_timeout * 2
-                ssh, client, files = self._open_files(key, config, account, port, min(setup_end, deadline or setup_end))
+                ssh, client = self._open_sftp(key, config, account, port, min(setup_end, deadline or setup_end))
                 try:
                     with (ssh_deadline(ssh, deadline) if deadline is not None else nullcontext()):
-                        if expected_root and expected_root != files.root:
-                            raise FileWorkspaceError("该入口的账号目录已变化，请刷新后核对路径。", HTTPStatus.CONFLICT)
-                        yield files
+                        candidates = root_candidates(client, account, port)
+                        yield ssh, client, account, candidates
                         try:
                             client.close()
                         except (OSError, EOFError, ie_gpu.paramiko.SSHException):
@@ -296,6 +335,38 @@ class FileWorkspace:
                     self._cache_ssh(key, ssh)
         finally:
             self.slots.release()
+
+    def roots(self, account_id, port):
+        items = []
+        with self._sftp(account_id, port) as (_, client, _, candidates):
+            for path, label in candidates.items():
+                reason = ""
+                try:
+                    RemoteFiles(client, path)
+                except FileNotFoundError:
+                    if label == "配置目录":  # Legacy home on a different host.
+                        continue
+                    reason = "此入口没有该目录"
+                except PermissionError:
+                    reason = "没有访问权限"
+                except FileWorkspaceError:
+                    reason = "非真实目录"
+                items.append(dict(path=path, label=label, available=not reason, reason=reason))
+        return {"roots": items}
+
+    @contextmanager
+    def connect(self, account_id, port, expected_root=None, *, deadline=None):
+        with self._sftp(account_id, port, deadline) as (ssh, client, account, candidates):
+            # Older read requests without a root can only use the home directory.
+            root = expected_root
+            if root in (None, ""):
+                root = next((p for p, label in candidates.items() if label == "主目录"), None)
+            if not isinstance(root, str) or root not in candidates:
+                raise FileWorkspaceError("此目录不属于当前账号和入口，请重新选择存储位置。", HTTPStatus.FORBIDDEN)
+            files = RemoteFiles(client, root)
+            files.ssh = ssh
+            files.username = account.username
+            yield files
 
 
 class FileActivity:
@@ -340,9 +411,9 @@ class RemoteFiles:
     def __init__(self, client, home):
         self.client = client
         self.ssh = None
-        self.root = posixpath.normpath(client.normalize(home))
-        if not self.root.startswith("/") or self.root == "/" or kind(client.lstat(self.root)) != "directory":
-            raise FileWorkspaceError("远程账号目录无效，请检查本机连接配置。")
+        if not valid_root(home) or kind(client.lstat(home)) != "directory" or client.normalize(home) != home:
+            raise FileWorkspaceError("请使用真实目录，不能使用符号链接或已变化的路径。", HTTPStatus.FORBIDDEN)
+        self.root = home
 
     def resolve(self, path, expected=None):
         current = self.root

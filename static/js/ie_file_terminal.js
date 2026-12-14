@@ -46,7 +46,7 @@
     get visible() { return !this.host.hidden; }
     toggle() {
       if (this.visible) this.close();
-      else this.show();
+      else if (this.explorer.remoteRoot) this.show(this.explorer.mode === "trash" ? "" : this.explorer.path);
     }
 
     show(directory) {

@@ -4,8 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#205d49" />
     <title>Research Daybook</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%233655c3'/%3E%3Cpath d='M9 24V8h7.2c4 0 6.3 2 6.3 5.3 0 2.3-1.2 4-3.3 4.8L23 24h-4.5l-3.1-5.2H13V24H9Zm4-8.5h3c1.7 0 2.6-.7 2.6-2.1s-.9-2.1-2.6-2.1h-3v4.2Z' fill='white'/%3E%3C/svg%3E" />
+    <link rel="icon" href="/book.svg" />
     <link id="notoSerifStyles" rel="stylesheet" href="/vendor/noto-serif-sc/wght.css" />
     <link rel="stylesheet" href="/css/variables.css" />
     <link rel="stylesheet" href="/css/agent.css" />
@@ -34,7 +35,7 @@
       <aside id="daybookNavigation" class="sidebar" aria-label="主导航">
         <div class="sidebar-header">
           <div class="brand">
-            <div class="brand-mark" aria-hidden="true">R</div>
+            <img class="brand-mark" src="/book.svg" width="38" height="38" alt="" />
             <div><strong title="Research Daybook">Research Daybook</strong><span>科研日程本</span></div>
           </div>
           <button type="button" class="sidebar-toggle" id="navigationToggle" aria-expanded="false" aria-controls="sidebarBody">栏目</button>
@@ -82,12 +83,16 @@
         </header>
         <div id="todayOverview" class="daily-overview-wrap hidden">
           <section class="day-overview" aria-labelledby="dayOverviewTitle">
-            <h2 id="dayOverviewTitle" class="sr-only">当日进展</h2>
-            <div class="day-stat"><span>当日记录</span><strong id="dayRecordCount">0</strong></div>
-            <div class="day-stat"><span>待推进</span><strong id="dayFocusCount">0</strong></div>
-            <div class="day-progress">
-              <div class="day-progress-label"><span>待办完成</span><strong id="dayOverviewCount"></strong></div>
-              <div id="dayOverviewProgress" class="progress" role="progressbar" aria-label="当日待办完成率" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"><span></span></div>
+            <div class="day-summary">
+              <h2 id="dayOverviewTitle">当日进展</h2>
+              <div class="day-numbers">
+                <div class="day-stat"><span><i id="dayNoteIcon" aria-hidden="true"></i>当日记录</span><strong id="dayRecordCount">0</strong></div>
+                <div class="day-stat"><span><i id="dayTodoIcon" aria-hidden="true"></i>待推进</span><strong id="dayFocusCount">0</strong></div>
+                <div class="day-progress">
+                  <div class="day-progress-label"><span><i id="dayDoneIcon" aria-hidden="true"></i>待办完成</span><strong id="dayOverviewCount"></strong></div>
+                  <div id="dayOverviewProgress" class="progress" role="progressbar" aria-label="当日待办完成率" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"><span></span></div>
+                </div>
+              </div>
             </div>
             <div id="dayWeek" class="day-week"></div>
           </section>
@@ -147,6 +152,7 @@
       </aside>
     </dialog>
 
+    <button class="back-top" type="button" id="backToTop" aria-label="回到顶部" title="回到顶部" hidden></button>
     <div id="toastHost" class="toast-host" aria-live="assertive"></div>
 
     <dialog id="entryDialog" class="entry-dialog" aria-labelledby="dialogTitle">
