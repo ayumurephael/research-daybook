@@ -77,14 +77,16 @@
       this.connecting = true;
       this.setStatus(`正在连接 ${account} · SSH ${port}…`);
       try {
-        await loadTerminal();
-        await document.fonts.load('14px "JetBrains Mono"').catch(() => {});
+        const font = getComputedStyle(this.host).getPropertyValue("--font-code").trim() || "monospace";
+        await Promise.all([
+          loadTerminal(),
+          document.fonts.load(`14px ${font}`, "M中文").catch(() => {}),
+        ]);
         if (epoch !== this.epoch) return;
         this.term?.dispose();
         this.surface.replaceChildren();
-        const font = getComputedStyle(this.host).getPropertyValue("--font-code").trim();
         const term = new window.Terminal({
-          fontFamily: font || "monospace", fontSize: 14, lineHeight: 1.15,
+          fontFamily: font, fontSize: 14, lineHeight: 1.15,
           fontWeight: "400",
           cursorBlink: true, scrollback: 2500,
           theme: { background: "#172238", foreground: "#e6ebf9", cursor: "#c2d2fc",

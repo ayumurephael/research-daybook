@@ -256,31 +256,38 @@ function isFullHtmlDocument(value) {
   return /^\s*(?:<!doctype\s+html[^>]*>\s*)?<html(?:\s|>)/i.test(String(value ?? ""));
 }
 
+// Keep sandboxed HTML defaults in sync with the workspace. A document's own styles still win.
+function htmlFrameTypography() {
+  const theme = getComputedStyle(document.documentElement);
+  const variables = ["--font", "--font-display", "--font-code"].map(name =>
+    `${name}:${theme.getPropertyValue(name)};`
+  ).join("");
+  return `
+    :root { ${variables} --font-en: var(--font); --font-zh: var(--font); }
+    html, button, input, select, textarea { font-family: var(--font); }
+    h1, h2, h3, h4, h5, h6 { font-family: var(--font-display); }
+    pre, code, samp, kbd { font-family: var(--font-code); }
+  `;
+}
+
 function htmlFrameCss() {
   return `
-@font-face { font-family: DaybookLatin; src: local("AnthropicSerif-Regular"), local("Anthropic Serif"); font-style: normal; font-weight: 400 500; unicode-range: U+0000-024F, U+1E00-1EFF, U+2000-206F, U+20A0-22FF; }
-@font-face { font-family: DaybookLatin; src: local("AnthropicSerif-Bold"), local("Anthropic Serif Bold"); font-style: normal; font-weight: 600 900; unicode-range: U+0000-024F, U+1E00-1EFF, U+2000-206F, U+20A0-22FF; }
-@font-face { font-family: DaybookLatin; src: local("AnthropicSerif-Italic"), local("Anthropic Serif Italic"); font-style: italic; font-weight: 400 500; unicode-range: U+0000-024F, U+1E00-1EFF, U+2000-206F, U+20A0-22FF; }
-@font-face { font-family: DaybookLatin; src: local("AnthropicSerif-BoldItalic"), local("Anthropic Serif Bold Italic"); font-style: italic; font-weight: 600 900; unicode-range: U+0000-024F, U+1E00-1EFF, U+2000-206F, U+20A0-22FF; }
-    @font-face { font-family: "Noto Serif SC"; src: local("Noto Serif SC"); font-weight: 200 900; }
-    @font-face { font-family: "JetBrains Mono"; src: local("JetBrains Mono"); }
+    ${htmlFrameTypography()}
     :root {
-      --surface: #ffffff;
-      --surface-soft: #f8fafb;
-      --text: #111318;
-      --muted: #606a75;
-      --line: #dfe5ea;
-      --accent: #474ab0;
-      --accent-strong: #383b90;
-      --font: DaybookLatin, "Anthropic Serif", "Noto Serif SC", serif;
-      --font-en: var(--font); --font-zh: var(--font); --font-code: "JetBrains Mono", "Noto Serif SC", Consolas, monospace;
+      --surface: #fffefa;
+      --surface-soft: #f7f7f1;
+      --text: #222e27;
+      --muted: #58655e;
+      --line: #e0e3d9;
+      --accent: #205d49;
+      --accent-strong: #134534;
     }
     html, body { margin: 0; padding: 0; background: transparent; color: var(--muted); font-family: var(--font); font-size: 14px; line-height: 1.8; letter-spacing: 0; }
     body { overflow-wrap: anywhere; padding: 1px 0 5px; }
     body > :first-child { margin-top: 0; }
     body > :last-child { margin-bottom: 0; }
     p { margin: 0.35rem 0; }
-    h1, h2, h3, h4, h5, h6 { margin: 0.75rem 0 0.35rem; color: var(--text); font-weight: 800; line-height: 1.25; }
+    h1, h2, h3, h4, h5, h6 { margin: 0.75rem 0 0.35rem; color: var(--text); font-weight: 650; line-height: 1.45; }
     h1 { font-size: 1.35em; }
     h2 { font-size: 1.22em; }
     h3 { font-size: 1.12em; }
@@ -291,7 +298,6 @@ function htmlFrameCss() {
     a { color: var(--accent-strong); font-weight: 700; text-decoration: none; border-bottom: 1px solid rgba(4, 100, 95, 0.25); }
     img, video, canvas, svg, iframe { max-width: 100%; }
     img, video, iframe { border-radius: 10px; }
-    code, pre, samp, kbd { font-family: var(--font-code); }
     code { border: 1px solid var(--line); border-radius: 5px; background: #f3f4f6; color: #20242a; padding: 1px 5px; font-size: 0.92em; }
     pre { margin: 0.55rem 0; border: 1px solid var(--line); border-radius: 10px; background: #f8fafc; overflow: auto; }
     pre code { display: block; min-width: max-content; border: 0; background: transparent; padding: 10px 12px; line-height: 1.55; white-space: pre; }
@@ -326,27 +332,59 @@ function previewFontFile(url) {
   }
   return previewFontBytes.get(url);
 }
-async function sendPreviewFonts(frame) {
-  const sheet = document.getElementById("notoSerifStyles")?.sheet;
-  if (!sheet) return;
-  const chars = [...new Set(Array.from(frame.srcdoc).map(char => char.codePointAt(0)).filter(n => n >= 0x2e80))].sort((a,b) => a-b);
-  const wanted = new Set(chars);
-  const assets = [];
-  for (const rule of sheet.cssRules) {
-    if (rule.type !== CSSRule.FONT_FACE_RULE || !wanted.size) continue;
-    const ranges = rule.style.getPropertyValue("unicode-range");
-    const relevant = ranges.split(",").some(range => {
-      const [start, end] = range.trim().slice(2).split("-").map(value => parseInt(value, 16));
-      if (end == null) return wanted.has(start);
-      return chars.some(n => n >= start && n <= end);
-    });
-    const file = rule.style.getPropertyValue("src").match(/noto-serif-sc-[\w-]+\.woff2/)?.[0];
-    if (relevant && file) assets.push({name:"Noto Serif SC",url:`/vendor/noto-serif-sc/files/${file}`,weight:"200 900",ranges});
+// Only the local, explicitly marked stylesheets may supply URLs to the font bridge.
+function previewFontFaces() {
+  const faces = [];
+  for (const link of document.querySelectorAll("link[data-preview-fonts]")) {
+    for (const rule of link.sheet?.cssRules || []) {
+      if (rule.type !== CSSRule.FONT_FACE_RULE) continue;
+      const css = rule.style;
+      const src = css.getPropertyValue("src").match(/url\(["']?([^"')]+)["']?\)/)?.[1];
+      if (!src) continue;
+      const url = new URL(src, link.href);
+      if (url.origin !== location.origin || !url.pathname.startsWith("/vendor/") || !url.pathname.endsWith(".woff2")) continue;
+      const name = css.fontFamily.replace(/["']/g, "");
+      const ranges = css.getPropertyValue("unicode-range");
+      const intervals = ranges ? ranges.split(",").map(range =>
+        range.trim().slice(2).split("-").map(part => parseInt(part, 16))
+      ) : [];
+      faces.push({ name, url: url.pathname, weight: css.fontWeight, style: css.fontStyle, ranges, intervals });
+    }
   }
-  if (/<(?:pre|code|kbd|samp)\b/i.test(frame.srcdoc)) assets.push({name:"JetBrains Mono",url:"/vendor/jetbrains-mono/JetBrainsMono-Regular.woff2",weight:"400"});
-  await Promise.all(assets.map(async ({name, url, weight, ranges}) => {
+  return faces;
+}
+
+let previewFaces;
+async function sendPreviewFonts(frame) {
+  // A template is inert. Decode character references without running any preview scripts.
+  const markup = document.createElement("template");
+  markup.innerHTML = frame.srcdoc;
+  markup.content.querySelectorAll("script,style,title").forEach(el => el.remove());
+  const headings = [...markup.content.querySelectorAll("h1,h2,h3,h4,h5,h6")];
+  const code = markup.content.querySelector("pre,code,kbd,samp");
+  const slanted = "em,i,cite,var,dfn,address,[style*='italic']";
+  const titleItalic = headings.some(el => el.matches(slanted) || el.querySelector(slanted));
+  const codepoints = text => new Set(Array.from(text, char => char.codePointAt(0)));
+  const titleChars = codepoints(headings.map(el => el.textContent).join(""));
+  headings.forEach(el => el.remove());
+  const bodyItalic = markup.content.querySelector(slanted);
+  const bodyChars = codepoints(markup.content.textContent);
+  previewFaces ??= previewFontFaces();
+  await Promise.all(previewFaces.map(async ({name, url, weight, style, ranges, intervals}) => {
+    if (name === "JetBrains Mono" && !code) return;
+    const display = name.includes("Serif");
+    if (style === "italic" && !(display ? titleItalic : bodyItalic)) return;
+    const chars = display ? titleChars : bodyChars;
+    if (!chars.size && name !== "JetBrains Mono") return;
+    // Each slice covers a short, fixed set of codepoints, even for very long documents.
+    if (intervals.length && !intervals.some(([start, end = start]) => {
+      for (let n = start; n <= end; n++) if (chars.has(n)) return true;
+      return false;
+    })) return;
     const bytes = await previewFontFile(url);
-    if (frame.isConnected) frame.contentWindow.postMessage({ type:"daybook-preview-font", token:frame.dataset.htmlToken, name, bytes, weight, ranges }, "*");
+    if (frame.isConnected) frame.contentWindow.postMessage({
+      type: "daybook-preview-font", token: frame.dataset.htmlToken, name, bytes, weight, style, ranges
+    }, "*");
   }));
 }
 document.addEventListener("load", event => {
@@ -361,7 +399,7 @@ function htmlFrameBridgeScript(token) {
       window.addEventListener("message", async event => {
         const data = event.data;
         if (event.source !== parent || data?.token !== token || data.type !== "daybook-preview-font") return;
-        const options = { weight: data.weight };
+        const options = { weight: data.weight, style: data.style };
         if (data.ranges) options.unicodeRange = data.ranges;
         const face = await new FontFace(data.name, data.bytes, options).load();
         document.fonts.add(face);
@@ -425,7 +463,7 @@ function buildHtmlFrameDocument(bodyHtml, token) {
 }
 
 function injectHtmlFrameBridge(documentHtml, token) {
-  const defaults = '<style>html { font-family: "Anthropic Serif", "Noto Serif SC", serif } pre,code,kbd,samp { font-family: "JetBrains Mono", "Noto Serif SC", monospace }</style>';
+  const defaults = `<style>${htmlFrameTypography()}</style>`;
   documentHtml = /<head(?:\s[^>]*)?>/i.test(documentHtml) ? documentHtml.replace(/<head(?:\s[^>]*)?>/i, head => head + defaults) : documentHtml.replace(/<html(?:\s[^>]*)?>/i, root => root + "<head>" + defaults + "</head>");
   const bridge = htmlFrameBridgeScript(token);
   if (/<\/body>/i.test(documentHtml)) return documentHtml.replace(/<\/body>/i, `${bridge}</body>`);

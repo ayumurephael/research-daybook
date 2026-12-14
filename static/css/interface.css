@@ -1,8 +1,8 @@
 /* Editorial typography. Lists and form controls share a sans family, code stays monospaced. */
-:where(h1,h2,h3), .brand strong, .entry-title-button, .agent-welcome h3,
+:where(h1,h2,h3,h4,h5,h6), .brand strong, .entry-title-button, .agent-welcome h3,
 .day-numbers strong, .capacity-value strong, .review-metrics dd { font-family: var(--font-display); }
 :where(button,input,select,textarea,td,th,.nav-count,.entry-meta) { font-variant-numeric: tabular-nums; }
-:where(code,pre,samp) { font-family: var(--font-code); }
+code, pre, samp, kbd { font-family: var(--font-code); }
 ::selection { color: #133b2e; background: #cce2cf; }
 :root { scrollbar-color: #b8c2b6 var(--bg); }
 :is(.sidebar,.sidebar-body,.agent-transcript,.rf-tree,.rf-list,.native-options,dialog,.rf-roots,.rf-tabs,.workspace-tabs) {
@@ -12,7 +12,7 @@
 :is(input,textarea):focus { border-color: var(--sage); }
 .app-shell .sidebar { --rail-ink: var(--ink-soft); --rail-muted: var(--muted); background: var(--side); border-color: var(--line); }
 .sidebar .brand-mark { width: 37px; height: 37px; border: 0; border-radius: 10px; box-shadow: 0 2px 4px #12372519; }
-.brand strong { font-size: 16px; white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.18; color: var(--accent-strong); font-weight: 600; letter-spacing: -.038em; }
+.brand strong { font-size: 17px; white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.18; color: var(--accent-strong); font-weight: 600; letter-spacing: -.025em; }
 .brand span { color: var(--muted); font-size: 11px; letter-spacing: .16em; }
 .nav-group-label { display: flex; gap: 11px; align-items: center; font-size: 11px; color: var(--muted); font-weight: 600; }
 .nav-group-label::after { content: ""; height: 1px; flex: 1; background: #daddd1; }
@@ -169,7 +169,11 @@ kbd { border: 1px solid var(--line); box-shadow: 0 1px 0 #342f1110; background: 
 .app-shell .entry-row:is(.is-selected,:focus-within) { background: var(--tint); }
 .entry-title { font-weight: 650; color: var(--ink); line-height: 1.7; }
 .entry-title-button { font-family: var(--font-display); }
-.entry-content, .entry-excerpt { font-size: 14px; line-height: 1.85; }
+.entry-content, .entry-excerpt { font-size: 15px; line-height: 1.85; }
+.markdown-body :is(h1,h2,h3,h4,h5,h6) { font-weight: 650; line-height: 1.45; }
+@media (max-width: 540px) {
+  .entry-content, .entry-excerpt { font-size: 14px; }
+}
 .entry-excerpt { -webkit-line-clamp: 2; }
 .entry-meta .entry-tag { color: var(--accent); }
 .entry-priority.priority-p1, .entry-status.status-doing { padding: 0 6px; border-radius: 5px; background: var(--red-soft); font-weight: 500; }
@@ -528,7 +532,7 @@ kbd { border: 1px solid var(--line); box-shadow: 0 1px 0 #342f1110; background: 
 .agent-welcome button .icon:first-child { color: var(--accent); width: 18px; height: 18px; }
 .agent-welcome button .icon:last-child { color: var(--sage); transition: translate var(--motion-fast); }
 .agent-welcome button:hover .icon:last-child { translate: 2px; }
-.agent-message.user .agent-message-content { border-color: var(--tint-line); }
+.agent-message.user .agent-message-content { color: var(--ink); border-color: var(--tint-line); }
 .agent-message.assistant .agent-message-content { font-size: 16px; line-height: 1.85; }
 .agent-jump { position: relative; flex: none; height: 0; align-self: center; }
 #agentJump { position: absolute; z-index: 2; left: 50%; bottom: 10px; translate: -50%; width: max-content; padding: 6px 12px; font-size: 13px; }

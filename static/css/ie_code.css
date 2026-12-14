@@ -18,6 +18,8 @@
 .rf-empty-icon .rf-type-icon { font-size: 34px; }
 .rf-language { margin-inline-end: 10px; font-weight: 600; color: #3c4e72; }
 
+.rf-terminal-host .xterm .xterm-accessibility-tree { font-family: var(--font-code); }
+
 /* Paint and input share every text metric; the editable buffer remains plain text. */
 .rf-text-area {
   --code-paper: #191d25;

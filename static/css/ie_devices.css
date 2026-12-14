@@ -103,7 +103,8 @@
 .unit-state.busy i { background: #ae7439; }
 .unit-state.unknown i { border: 1px solid currentColor; background: none; }
 .unit-memory { --memory-used: #b57774; --memory-free: #7d9d89; max-width: 170px; display: grid; gap: 3px; font-variant-numeric: tabular-nums; }
-.unit-reading { white-space: nowrap; font-size: 14px; }
+.unit-reading { white-space: nowrap; font-size: 15px; }
+.unit-reading small { font-size: .9em; }
 .unit-reading b { font-weight: 600; }
 .unit-reading small, .unit-owner, .unit-no-process { color: var(--unit-subtle); }
 .unit-meter { display: flex; height: 6px; width: 100%; border-radius: 4px; background: var(--line); overflow: hidden; }
@@ -113,13 +114,13 @@
 .unit-reading b::before, .unit-memory-free::before { content: ""; display: inline-block; width: 5px; height: 5px; margin-right: 4px; border-radius: 50%; vertical-align: middle; background: var(--memory-used); }
 .unit-memory-free::before { background: var(--memory-free); }
 .unit-meter.unavailable { background: repeating-linear-gradient(90deg,#d8dfe9 0 3px,transparent 3px 5px); }
-.unit-compute { font-variant-numeric: tabular-nums; font-size: 14px; }
+.unit-compute { font-variant-numeric: tabular-nums; font-size: 15px; }
 .unit-programs { display: grid; gap: 1px; min-width: 0; }
 .unit-program-name, .unit-owner { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-code); }
 .unit-program-name { font-size: 12px; }
 .unit-owner { font-size: 12px; white-space: normal; overflow: visible; overflow-wrap: anywhere; text-overflow: clip; }
 .unit-process-owner { white-space: normal; overflow-wrap: anywhere; }
-.unit-memory-free { color: var(--unit-subtle); font-size: 12px; line-height: 1.35; }
+.unit-memory-free { color: var(--unit-subtle); font-size: 13px; line-height: 1.35; }
 .unit-no-process { font-size: 12px; }
 .unit-open { justify-content: flex-end; gap: 7px; white-space: nowrap; font-size: 12px; color: var(--unit-accent); }
 .unit-mobile-label, .unit-mobile-order, .unit-process-table td > small { display: none; }
@@ -127,7 +128,7 @@
 .unit-detail-head { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 10px 18px 5px; }
 .unit-detail-head h4 { margin: 0; color: var(--ink); font-size: 14px; }
 .unit-spec { display: inline-flex; gap: 6px; align-items: center; border: 0; background: transparent; border-radius: 4px; padding: 5px 7px; color: var(--ink-soft); font-size: 12px; }
-.unit-process-table { width: 100%; border-collapse: collapse; table-layout: fixed; color: var(--ink); font-size: 13px; font-variant-numeric: tabular-nums; }
+.unit-process-table { width: 100%; border-collapse: collapse; table-layout: fixed; color: var(--ink); font-size: 14px; font-variant-numeric: tabular-nums; }
 .unit-process-table th, .unit-process-table td { text-align: left; overflow-wrap: anywhere; padding: 7px 9px; border-bottom: 1px solid var(--line); }
 .unit-process-table th { padding-block: 3px; font-weight: normal; color: var(--unit-subtle); }
 .unit-process-table th:first-child { width: 32%; }

@@ -49,11 +49,11 @@
   --rail: 276px;
   --page-gutter: clamp(22px, 3vw, 54px);
   --page-width: 1250px;
-  --font: "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
-  --font-display: Georgia, "Noto Serif SC", "Songti SC", serif;
+  --font: "Source Sans 3", "Noto Sans SC", "Source Han Sans SC", "PingFang SC", DengXian, SimSun, sans-serif;
+  --font-display: "Source Serif 4", "Noto Serif SC", Georgia, "Source Han Serif SC", "Songti SC", SimSun, serif;
   --font-en: var(--font);
   --font-zh: var(--font);
-  --font-code: "JetBrains Mono", Consolas, "Microsoft YaHei", monospace;
+  --font-code: "JetBrains Mono", Consolas, "Noto Sans SC", "Source Han Sans SC", "PingFang SC", DengXian, SimSun, monospace;
   --motion-fast: 145ms cubic-bezier(.2,.72,.28,1);
   --motion-med: 240ms cubic-bezier(.2,.75,.25,1);
 }

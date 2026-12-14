@@ -1,13 +1,5 @@
-/* Local code font and native select controls. */
-@font-face {
-  font-family: "JetBrains Mono";
-  src: local("JetBrainsMono-Regular"), local("JetBrains Mono"),
-       url("/vendor/jetbrains-mono/JetBrainsMono-Regular.woff2") format("woff2");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-html, body, button, input, select, textarea, pre, code, kbd, svg text, table { font-family: var(--font); }
+/* Shared controls and native select menus. */
+html, body, button, input, select, textarea, svg text, table { font-family: var(--font); }
 body { line-height: 1.65; }
 button, .panel, .rail-panel, .entry-row, .calendar-cell, .gpu-metric-card, .agent-action, .agent-task, .agent-event-list article {
   transition: background-color var(--motion-fast), color var(--motion-fast), border-color var(--motion-med), box-shadow var(--motion-med);
