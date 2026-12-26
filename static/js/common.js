@@ -205,6 +205,7 @@ const icons = (() => {
     file: `${file}<path d="M8.75 12.5h6.5M8.75 16.5h4.5"/>`,
     "file-plus": `${file}<path d="M12 11.75v6m-3-3h6" ${detail}/>`,
     "folder-plus": `${folder}<path d="M12 12.5V17m-2.25-2.25h4.5" ${detail}/>`,
+    expand: `<path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/>`,
     collapse: `<rect x="3" y="3" width="13.5" height="13.5" rx="2.25"/><path d="M7 9.75h5.5M8 21h10.5a2.5 2.5 0 0 0 2.5-2.5V8"/>`,
     scissors: `<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="m8.25 8 12.5 11.25M8.25 16 20.75 4.75"/>`,
     copy: `<path d="M4.75 15.75A2.25 2.25 0 0 1 2.75 13.5V5A2.25 2.25 0 0 1 5 2.75h8.5A2.25 2.25 0 0 1 15.75 5"/><rect x="8" y="8" width="13.25" height="13.25" rx="2.5" ${tint}/>`,
@@ -223,13 +224,18 @@ function icon(name) {
 
 function autoResizeTextarea(textarea) {
   if (!(textarea instanceof HTMLTextAreaElement) || textarea.closest(".rf-code-stack, .xterm")) return;
-  const computed = window.getComputedStyle(textarea);
-  const maxHeight = Number.parseFloat(computed.maxHeight);
-  textarea.style.height = "auto";
-  const nextHeight = Math.ceil(textarea.scrollHeight);
-  const capped = Number.isFinite(maxHeight) && maxHeight > 0 ? Math.min(nextHeight, maxHeight) : nextHeight;
-  textarea.style.height = `${capped}px`;
-  textarea.style.overflowY = Number.isFinite(maxHeight) && nextHeight > maxHeight ? "auto" : "hidden";
+  // The long-form editor uses a fixed reading viewport. Resizing it on every
+  // character would move the caret and the surrounding form while typing.
+  if (textarea.id === "editContent" || !textarea.getClientRects().length) return;
+  const computed = getComputedStyle(textarea);
+  const maxHeight = parseFloat(computed.maxHeight) || Infinity;
+  const border = parseFloat(computed.borderTopWidth) + parseFloat(computed.borderBottomWidth);
+  const scroll = textarea.scrollTop;
+  textarea.style.height = "0";
+  const height = Math.ceil(textarea.scrollHeight + border);
+  textarea.style.height = `${Math.min(height, maxHeight)}px`;
+  textarea.style.overflowY = height > maxHeight ? "auto" : "hidden";
+  if (scroll) textarea.scrollTop = scroll;
 }
 
 function autoResizeTextareas(root = document) {

@@ -28,6 +28,7 @@
     <link rel="stylesheet" href="/css/ie_devices.css" />
     <link rel="stylesheet" href="/css/ie_code.css" />
     <link rel="stylesheet" href="/css/reading.css" />
+    <link rel="stylesheet" href="/css/inputs.css" />
   </head>
   <body>
 
@@ -74,11 +75,11 @@
           <div class="topbar-inner">
             <div class="view-heading"><h1 id="viewTitle" tabindex="-1">今日</h1><p id="viewSubtitle"></p></div>
             <div class="command-strip">
-              <label class="search-box" for="globalSearch">
+              <div class="search-box" data-search-field role="search" aria-label="日程本">
                 <span id="searchIcon"></span>
-                <input id="globalSearch" type="search" aria-label="搜索记录、标签、项目" placeholder="搜索记录…" autocomplete="off" />
+                <input id="globalSearch" type="search" aria-label="搜索记录、标签、项目" aria-keyshortcuts="Control+K Meta+K" placeholder="搜索记录" autocomplete="off" spellcheck="false" />
                 <kbd aria-hidden="true">Ctrl K</kbd>
-              </label>
+              </div>
               <button class="icon-button" id="notifyButton" aria-label="开启提醒" title="开启提醒"></button>
               <button class="ghost-button overview-button" id="overviewButton" aria-haspopup="dialog" aria-controls="overviewDrawer" aria-expanded="false">概览</button>
               <button class="primary-button" id="newEntryButton"></button>
@@ -110,7 +111,10 @@
             <span class="capture-chevron" aria-hidden="true"></span>
           </summary>
           <div class="capture-body">
-            <textarea id="captureContent" rows="2" placeholder="准备记录什么？" aria-label="快速记录内容"></textarea>
+            <div class="capture-writing">
+              <textarea id="captureContent" rows="2" placeholder="写下任务、灵感或实验进展…" aria-label="快速记录内容" aria-keyshortcuts="Control+Enter Meta+Enter"></textarea>
+              <div class="capture-footnote"><span id="captureDraftStatus"></span><span><kbd>Ctrl</kbd> + <kbd>Enter</kbd> 记录</span></div>
+            </div>
             <div class="capture-bottom">
               <div class="capture-primary-fields">
                 <div class="picker-field"><input id="captureType" type="hidden" value="todo" /><div class="visual-select" data-picker="captureType"></div></div>
@@ -167,19 +171,23 @@
           <button class="icon-button" type="button" aria-label="关闭" id="dialogClose"></button>
         </div>
         <div class="dialog-body">
-          <label>
-            <span>标题</span>
-            <textarea id="editTitle" class="compact-textarea" rows="1" required></textarea>
+          <label class="entry-title-field">
+            <span class="sr-only">标题</span>
+            <textarea id="editTitle" class="compact-textarea" rows="1" placeholder="给这条记录加个标题" required></textarea>
           </label>
-          <div class="editor-tools" role="group" aria-label="编辑器视图">
-            <button class="chip-button" type="button" data-editor-mode="write">编辑</button>
-            <button class="chip-button" type="button" data-editor-mode="preview">预览</button>
-            <button class="chip-button" type="button" data-editor-mode="split">分栏</button>
+          <div class="writing-tools">
+            <div class="editor-tools" role="group" aria-label="编辑器视图">
+              <button class="chip-button" type="button" data-editor-mode="write">编辑</button>
+              <button class="chip-button" type="button" data-editor-mode="preview">预览</button>
+              <button class="chip-button" type="button" data-editor-mode="split">分栏</button>
+            </div>
+            <span id="writingCount"></span>
+            <button id="writingModeButton" type="button" class="text-button" aria-pressed="false" aria-controls="editComposer">专注写作</button>
           </div>
           <div id="editComposer" class="edit-composer mode-split">
             <label class="edit-write-pane">
               <span>内容</span>
-              <textarea id="editContent" rows="6"></textarea>
+              <textarea id="editContent" rows="6" placeholder="开始写作，支持 Markdown 和粘贴图片…" aria-label="记录正文"></textarea>
             </label>
             <section class="edit-preview-pane" aria-label="Markdown 实时预览">
               <span>预览</span>
@@ -216,11 +224,11 @@
             </label>
             <label>
               <span>项目</span>
-              <textarea id="editProject" class="compact-textarea" rows="1"></textarea>
+              <textarea id="editProject" class="compact-textarea" rows="1" placeholder="项目名称"></textarea>
             </label>
             <label>
               <span>标签</span>
-              <textarea id="editTags" class="compact-textarea" rows="1"></textarea>
+              <textarea id="editTags" class="compact-textarea" rows="1" placeholder="空格或逗号分隔"></textarea>
             </label>
           </div>
           <details class="resource-editor">
@@ -260,6 +268,7 @@
 
     <script src="/vendor/markdown-it.min.js"></script>
     <script src="/js/common.js" defer></script>
+    <script src="/js/inputs.js" defer></script>
     <script src="/js/markdown.js" defer></script>
     <script src="/js/daybook.js" defer></script>
     <script src="/js/ie_gpu.js" defer></script>

@@ -131,43 +131,80 @@
     }
 
     search(item, trigger) {
+      const folder = item.path || this.explorer.basePath();
       const dialog = this.modal("在文件夹中搜索", "search", `
         <form class="rf-find-folder">
-          <label><span class="sr-only">搜索词</span><input name="q" type="search" required maxlength="120" placeholder="输入文件名或文本" autofocus></label>
-          <label class="rf-hidden"><input name="content" type="checkbox">搜索内容</label>
-          <button type="submit" class="rf-button rf-primary">搜索</button>
+          <div class="rf-find-field" data-search-field>${icon("search")}<input name="q" type="search" required maxlength="120" placeholder="搜索文件名" aria-label="在文件夹中搜索" autocomplete="off" spellcheck="false" autofocus>${searchClearButton()}</div>
+          <label class="rf-hidden"><input name="content" type="checkbox">同时搜索内容</label>
+          <button type="submit" class="rf-button rf-primary" disabled>搜索</button>
         </form>
-        <div class="rf-action-results" aria-live="polite"><p>${h(item.path || this.explorer.basePath())}</p></div>`, trigger, true);
+        <div class="rf-action-results" aria-live="polite"></div>`, trigger, true);
       const form = dialog.querySelector("form");
       const view = dialog.querySelector(".rf-action-results");
-      let request;
+      const field = form.elements.q, content = form.elements.content;
+      const submit = form.querySelector('[type="submit"]');
+      let request, composing = false;
+      const reset = () => {
+        request?.abort();
+        request = null;
+        view.onclick = null;
+        submit.disabled = composing || !field.value.trim();
+        field.placeholder = content.checked ? "搜索文件名或文本" : "搜索文件名";
+        const hint = content.checked ? "搜索文件名及不超过 128 KiB 的文本文件内容" : "搜索本目录及子目录中的文件名";
+        view.innerHTML = `<p>${h(folder)}</p><p>${hint}</p>`;
+      };
+      field.addEventListener("compositionstart", () => { composing = true; reset(); });
+      field.addEventListener("compositionend", () => { composing = false; reset(); });
+      field.addEventListener("input", event => { if (!composing && !event.isComposing) reset(); });
+      content.addEventListener("change", reset);
+      field.addEventListener("keydown", event => {
+        if (event.isComposing || event.keyCode === 229 || composing || event.defaultPrevented) return;
+        if (event.key === "ArrowDown" && view.querySelector(".rf-result")) {
+          event.preventDefault();
+          view.querySelector(".rf-result").focus();
+        }
+      });
+      reset();
       form.addEventListener("submit", async event => {
         event.preventDefault();
+        const query = field.value.trim();
+        if (composing || !query || submit.disabled) return;
         request?.abort();
         const current = new AbortController();
         request = current;
+        submit.disabled = true;
+        view.onclick = null;
         view.innerHTML = "<p>正在搜索…</p>";
         try {
           const result = await api(this.url("search", item.path, {
-            q: form.elements.q.value,
-            content: form.elements.content.checked ? "1" : "0",
+            q: query,
+            content: content.checked ? "1" : "0",
             hidden: this.explorer.hidden ? "1" : "0",
           }), { signal: current.signal });
-          if (current.signal.aborted) return;
-          view.innerHTML = `<p>${result.results.length} 项 · ${result.folders} 个目录${result.scanned ? ` · 扫描 ${result.scanned} 个文件` : ""}${result.truncated ? " · 已达到本次扫描上限" : ""}</p>` +
+          if (current.signal.aborted || !dialog.open || !view.isConnected) return;
+          const count = result.results.length;
+          const summary = count ? `找到 ${count} 项` : result.truncated ? "已扫描的范围内无匹配" : "未找到匹配项";
+          view.innerHTML = `<p>${summary} · ${result.folders} 个目录${result.scanned ? ` · 扫描 ${result.scanned} 个文件` : ""}${result.truncated ? " · 已达到扫描上限，请缩小搜索范围" : ""}</p>` +
             result.results.map((match, index) => `<button class="rf-result" type="button" data-result="${index}">
-              <strong>${h(match.item.name)}${match.line ? ` · 第 ${match.line} 行` : ""}</strong><small>${h(match.item.path)}</small>
-              ${match.snippet ? `<code>${h(match.snippet)}</code>` : ""}</button>`).join("");
+              <strong>${markSearchText(match.item.name, query)}${match.line ? ` · 第 ${match.line} 行` : ""}</strong><small>${h(match.item.path)}</small>
+              ${match.snippet ? `<code>${markSearchText(match.snippet, query)}</code>` : ""}</button>`).join("");
           view.onclick = event => {
             const row = event.target.closest("[data-result]");
             if (!row) return;
             const match = result.results[Number(row.dataset.result)];
+            // A result takes focus to its destination, not the original menu trigger.
+            this.explorer.returnFocus = null;
             dialog.close();
             if (match.item.kind === "directory") void this.explorer.navigate(match.item.path);
             else this.explorer.editor.open(match.item, { line: match.line });
           };
         } catch (error) {
           if (!current.signal.aborted) view.innerHTML = `<p role="alert">${h(error.message)}</p>`;
+        } finally {
+          if (request === current) {
+            request = null;
+            submit.disabled = !field.value.trim();
+          }
         }
       });
       dialog.addEventListener("close", () => request?.abort(), { once: true });

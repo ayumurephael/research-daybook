@@ -131,6 +131,7 @@ function defaultRecordType() {
 function updateCaptureHint() {
   const hasDraft = Boolean($("#captureContent").value.trim());
   $("#captureHint").textContent = hasDraft ? "继续本机草稿" : "写下任务、想法或实验进展";
+  $("#captureDraftStatus").textContent = hasDraft ? "正文草稿已保存在本机" : "首行作为标题";
 }
 
 function renderViewChrome() {
@@ -156,6 +157,7 @@ function renderViewChrome() {
 
 function renderStaticButtons() {
   $("#searchIcon").innerHTML = icon("search");
+  if (!$("#entryDialog").open) $("#writingModeButton").innerHTML = `${icon("expand")}专注写作`;
   $("#overviewButton").innerHTML = `${icon("chart")}概览`;
   $("#backToTop").innerHTML = icon("arrow-up");
   $("#notifyButton").innerHTML = icon("bell");
@@ -528,7 +530,6 @@ function renderContent() {
 
   const views = {
     today: () => renderToday(todayData),
-    agent: renderAgent,
     calendar: renderCalendar,
     inbox: renderInbox,
     todos: renderTodos,
@@ -540,8 +541,9 @@ function renderContent() {
     groupGpu: renderGroupGpu,
     gpu: renderGpu,
   };
-  content.innerHTML = searching ? renderSearchResults() : views[state.view]();
   if (state.view === "agent") {
+    renderAgentPage(content);
+    queueAutoResizeTextareas(content);
     const transcript = $("#agentTranscript");
     if (transcript && state.agent.messages.length) {
       const switched = state.agent.renderedConversation !== state.agent.conversationId;
@@ -549,10 +551,13 @@ function renderContent() {
     }
     state.agent.renderedConversation = state.agent.conversationId;
     window.daybookWorkspace?.watchTranscript(transcript);
+  } else {
+    content.innerHTML = searching ? renderSearchResults() : views[state.view]();
   }
   if (layout) window.daybookWorkspace.restore(content, layout);
   if (routeChanged) window.daybookWorkspace?.enterView(content);
   renderedView = state.view;
+  if (searching) highlightRecordMatches(content, state.search.trim());
   scheduleMathTypeset(content);
 }
 
@@ -576,13 +581,24 @@ function applyFilter(items, filter) {
   return items;
 }
 
+// Entry objects are replaced on update. Cache the text and tokenization of
+// long records and compute the query tokens once, rather than once per record.
+const recordSearchIndex = new WeakMap();
 function searchEntries() {
   const query = state.search.trim().toLowerCase();
   if (!query) return baseVisibleEntries();
-  return baseVisibleEntries().filter((item) => {
-    const haystack = entryText(item).toLowerCase();
-    return haystack.includes(query) || tokenSimilarity(query, haystack) >= 0.16;
-  });
+  const keywords = semanticTokens(query);
+  const direct = [], related = [];
+  for (const entry of baseVisibleEntries()) {
+    let doc = recordSearchIndex.get(entry);
+    if (!doc) {
+      doc = { text: entryText(entry).toLowerCase() };
+      recordSearchIndex.set(entry, doc);
+    }
+    if (doc.text.includes(query)) direct.push(entry);
+    else if (keywords.size && tokenOverlap(keywords, doc.tokens ??= semanticTokens(doc.text)) >= 0.16) related.push(entry);
+  }
+  return direct.sort(sortRecent).concat(related.sort(sortRecent));
 }
 
 function getDailyPlan() {
@@ -713,6 +729,7 @@ function renderCalendar() {
 }
 
 function selectDay(date) {
+  resetRecordSearch();
   state.selectedDate = date;
   state.calendarMonth = monthStart(date);
   render();
@@ -822,9 +839,34 @@ function trashRow(entry) {
   return `<article class="entry-row trash-row" data-entry="${entry.id}"><div class="entry-main"><h3 class="entry-title"><span class="entry-title-text markdown-inline">${renderInlineMarkdownText(entry.title)}</span><span class="entry-type-label">${labels.type[entry.type]}</span></h3>${renderRecordPreview(entry)}<div class="entry-meta"><span>归档于 ${formatDateTime(entry.archived_at || entry.updated_at)}</span>${entry.project ? `<span>${renderInlineText(entry.project)}</span>` : ""}</div></div><div class="entry-actions"><button class="ghost-button" data-restore-entry="${entry.id}">${icon("restore")}恢复</button>${renderRecordMenu(entry, true)}</div></article>`;
 }
 
+function highlightRecordMatches(content, query) {
+  const lower = query.toLowerCase();
+  for (const block of content.querySelectorAll(".entry-title-text, .entry-meta, .entry-excerpt, .entry-content")) {
+    if (block.closest(".record-details")) continue;
+    const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+    const matches = [];
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      if (!node.parentElement.closest("code,pre,svg,math,script,style") && node.data.toLowerCase().includes(lower)) matches.push(node);
+    }
+    for (const node of matches) {
+      const mark = document.createElement("mark");
+      const index = node.data.toLowerCase().indexOf(lower);
+      mark.textContent = node.data.slice(index, index + query.length);
+      node.replaceWith(node.data.slice(0, index), mark, node.data.slice(index + query.length));
+    }
+  }
+}
+
 function renderSearchResults() {
-  const items = searchEntries().sort(sortRecent);
-  return `<section class="panel collection-page span-2">${renderCollectionHeading("搜索结果", items.length, `关键词：${state.search}`, `<button class="text-button" id="clearSearchButton">${icon("x")}清除搜索</button>`)}${renderActiveRecordFilter()}${renderListWithBulk(items, "没有匹配的记录，试试其他关键词")}</section>`;
+  const items = searchEntries();
+  return `<section class="panel collection-page record-results span-2">
+    <div class="collection-heading">
+      <h2>搜索结果<span class="collection-count" role="status">${items.length} 条</span></h2>
+      <button class="text-button" id="clearSearchButton">退出搜索${icon("x")}</button>
+    </div>
+    ${renderActiveRecordFilter()}${renderListWithBulk(items, state.activeFilter ? "未找到记录，试试移除筛选条件" : "未找到记录，试试更短的关键词")}
+  </section>`;
 }
 
 function renderReviewOutput(review) {
@@ -887,7 +929,10 @@ function renderRecordPreview(entry) {
     .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
     .replace(/^[#>*-]+\s*/gm, "")
     .replace(/\s+/g, " ").trim();
-  const preview = excerpt.length > 180 ? `${excerpt.slice(0, 179)}…` : excerpt;
+  const term = state.search.trim().toLowerCase();
+  const match = term ? excerpt.toLowerCase().indexOf(term) : -1;
+  const start = match > 148 ? match - 48 : 0;
+  const preview = (start ? "…" : "") + excerpt.slice(start, start + 179) + (excerpt.length > start + 179 ? "…" : "");
   return `<div class="record-preview">${body ? complex ? `<p class="entry-excerpt">${escapeHtml(preview)}</p>` : renderEntryContent(body) : ""}${complex || resourceCount ? `<details class="record-details" data-ui-key="record-${escapeAttribute(entry.id)}"><summary>${complex ? "展开内容" : "关联资源"}${resourceCount ? ` · ${resourceCount} 项资源` : ""}</summary><div class="record-details-body">${full}${resourceCount ? renderResources(resources) : ""}</div></details>` : ""}</div>`;
 }
 
@@ -1025,8 +1070,10 @@ function semanticTokens(value) {
 }
 
 function tokenSimilarity(a, b) {
-  const left = semanticTokens(a);
-  const right = semanticTokens(b);
+  return tokenOverlap(semanticTokens(a), semanticTokens(b));
+}
+
+function tokenOverlap(left, right) {
   if (!left.size || !right.size) return 0;
   let overlap = 0;
   left.forEach((token) => {
@@ -1143,11 +1190,66 @@ function setEditorMode(mode) {
   });
 }
 
-function renderEditPreview() {
+let previewTimer;
+let lastPreview;
+function updateWritingCount() {
+  const value = $("#editContent").value;
+  $("#writingCount").textContent = `${Array.from(value.replace(/\s/g, "")).length.toLocaleString("zh-CN")} 字符`;
+}
+
+function scheduleEditPreview() {
+  clearTimeout(previewTimer);
+  if (state.editorMode !== "write") previewTimer = setTimeout(renderEditPreview, 140);
+}
+
+function toggleWritingMode(active) {
+  const dialog = $("#entryDialog");
+  const button = $("#writingModeButton");
+  dialog.classList.toggle("writing-mode", active);
+  button.setAttribute("aria-pressed", String(active));
+  button.innerHTML = active ? `${icon("collapse")}退出专注` : `${icon("expand")}专注写作`;
+  if (!dialog.open) return;
+  const title = $("#editTitle");
+  autoResizeTextarea(title);
+  if (active && state.editorMode === "preview") setEditorMode("write");
+  const target = state.editorMode === "preview" ? button : $("#editContent");
+  target.focus({ preventScroll: true });
+  $(".dialog-body", dialog).scrollTop = 0;
+}
+
+$("#entryDialog").addEventListener("invalid", event => {
+  if (event.target.closest(".dialog-grid, .resource-editor")) toggleWritingMode(false);
+}, true);
+
+$("#entryDialog").addEventListener("close", () => {
+  clearTimeout(previewTimer);
+  lastPreview = undefined;
+  toggleWritingMode(false);
+});
+$("#editContent").addEventListener("compositionstart", () => clearTimeout(previewTimer));
+$("#editContent").addEventListener("compositionend", scheduleEditPreview);
+
+// Follow the writer through a long document. Scrolling the preview alone
+// never moves the insertion point or scrolls the surrounding dialog.
+function followEditorScroll() {
+  if (state.editorMode !== "split") return;
+  const editor = $("#editContent");
   const preview = $("#editPreview");
-  if (!preview) return;
-  preview.innerHTML = renderEntryContent($("#editContent").value);
+  const distance = editor.scrollHeight - editor.clientHeight;
+  if (distance > 0) preview.scrollTop = (preview.scrollHeight - preview.clientHeight) * editor.scrollTop / distance;
+}
+$("#editContent").addEventListener("scroll", followEditorScroll);
+
+function renderEditPreview() {
+  clearTimeout(previewTimer);
+  updateWritingCount();
+  const preview = $("#editPreview");
+  const text = $("#editContent").value;
+  if (state.editorMode === "write" || text === lastPreview) return;
+  lastPreview = text;
+  preview.innerHTML = text.trim() ? renderEntryContent(text) : '<p class="preview-empty">正文会在此实时预览</p>';
   scheduleMathTypeset(preview);
+  followEditorScroll();
 }
 
 function renderSimilarEntries(entry) {
@@ -1190,6 +1292,8 @@ function openEdit(id) {
   renderEditPreview();
   renderSimilarEntries(entry);
   if (!$("#entryDialog").open) $("#entryDialog").showModal();
+  $("#entryDialog .dialog-body").scrollTop = 0;
+  $("#editTitle").focus({ preventScroll: true });
   queueAutoResizeTextareas($("#entryDialog"));
 }
 
@@ -1490,8 +1594,7 @@ function insertAtCursor(textarea, text) {
   const next = start + text.length;
   textarea.selectionStart = next;
   textarea.selectionEnd = next;
-  autoResizeTextarea(textarea);
-  if (textarea.id === "editContent") renderEditPreview();
+  textarea.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
 async function uploadAsset(file) {
@@ -1597,7 +1700,7 @@ function applyTemplate() {
   const textarea = $("#captureContent");
   const current = textarea.value.trim();
   textarea.value = current ? `${current}\n\n${templates[0]}` : templates[Math.floor(Math.random() * templates.length)];
-  autoResizeTextarea(textarea);
+  textarea.dispatchEvent(new Event("input", { bubbles: true }));
   textarea.focus();
 }
 
@@ -1623,6 +1726,8 @@ function openNewEntry() {
   resourcesToDialog({}); $("#deleteEntryButton").disabled=true;
   renderPickers(); setEditorMode(state.editorMode); renderEditPreview();
   $("#similarEntries").innerHTML=""; $("#entryDialog").showModal(); $("#editTitle").focus();
+  $("#entryDialog .dialog-body").scrollTop = 0;
+  queueAutoResizeTextareas($("#entryDialog"));
 }
 
 async function restoreZip(file) {

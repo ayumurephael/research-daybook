@@ -1,0 +1,204 @@
+/* Input surfaces share one border. Only the element that owns that border paints focus. */
+:root {
+  --field-line: #dcd5ca;
+  --field-hover: #beb2a3;
+  --field-active: #ae6042;
+  --field-ring: 0 0 0 3px #b4593016;
+  --field-ink: #302b25;
+  --field-placeholder: #81796e;
+  --field-motion: border-color var(--motion-fast), background-color var(--motion-fast), box-shadow var(--motion-fast);
+}
+:is(input, textarea)::placeholder { color: var(--field-placeholder); opacity: 1; font-weight: 400; }
+:is(input, textarea):not(.xterm-helper-textarea,.rf-code-stack textarea)::selection { background: #efd6c5; color: var(--field-ink); }
+
+/* Queries: the icon, typing area and trailing action are one control. */
+[data-search-field], .command-strip .search-box, .rf-shell .rf-filter {
+  display: flex; align-items: center; min-width: 0; gap: 9px; padding: 0 11px;
+  background: var(--surface); color: var(--muted); border-radius: 11px;
+  border: 1px solid var(--field-line); cursor: text; outline: none;
+  transition: var(--field-motion);
+}
+[data-search-field]:hover, .command-strip .search-box:hover, .rf-shell .rf-filter:hover {
+  background: var(--surface); border-color: var(--field-hover);
+}
+[data-search-field]:focus-within, .command-strip .search-box:focus-within, .rf-shell .rf-filter:focus-within {
+  border-color: var(--field-active); color: var(--accent); outline: none;
+  background: var(--surface); box-shadow: var(--field-ring);
+}
+[data-search-field] > .icon, [data-search-field] > #searchIcon {
+  display: inline-flex; flex: none; align-items: center; justify-content: center;
+  width: 18px; height: 18px; margin: 0; color: inherit; pointer-events: none;
+}
+[data-search-field] > #searchIcon .icon { width: 18px; height: 18px; color: inherit; }
+[data-search-field] > input[type="search"], [data-search-field] > input[type="search"]:focus {
+  appearance: none; min-height: 0; height: 36px; margin: 0; flex: 1 1 auto; min-width: 0; width: 100%;
+  border: none; border-radius: 0; background: transparent; padding: 0; outline: none; box-shadow: none;
+  color: var(--field-ink); font: 450 14px/1.5 var(--font); caret-color: var(--accent);
+  text-align: left; letter-spacing: normal;
+}
+[data-search-field] input::-webkit-search-cancel-button,
+[data-search-field] input::-webkit-search-decoration { appearance: none; display: none; }
+[data-search-field] .search-clear {
+  display: none; place-items: center; flex: none; margin-right: -6px; padding: 0; width: 28px; height: 28px;
+  background: transparent; color: var(--muted); border: 0; box-shadow: none; border-radius: 50%;
+}
+[data-search-field] input:not(:placeholder-shown):enabled ~ .search-clear { display: inline-grid; }
+[data-search-field] .search-clear .icon { width: 15px; height: 15px; }
+[data-search-field] .search-clear:is(:hover,:focus-visible) { background: var(--surface-hover); color: var(--accent-ink); }
+[data-search-field] .search-clear:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+[data-search-field]:has(input:disabled) { cursor: default; background: var(--surface-soft); }
+.command-strip .search-box {
+  width: clamp(223px,21vw,324px); height: 42px; gap: 10px; border-radius: 13px; padding: 0 12px;
+  background: #f6f4ee; border-color: #e1dcd1;
+}
+.command-strip .search-box #globalSearch { font-size: 15px; height: 40px; }
+.command-strip .search-box kbd {
+  color: #736b60; border: 1px solid #e3ddd2; background: #fcfaf5; letter-spacing: .02em;
+  font-variant-numeric: lining-nums; font-size: 12px; line-height: 19px; padding: 0 6px; border-radius: 5px;
+}
+.search-box:focus-within kbd, .search-box:has(input:not(:placeholder-shown)) kbd { display: none; }
+.search-feedback { font-size: 13px; line-height: 1.6; font-weight: 450; color: var(--muted); }
+.record-results .empty-state p { text-wrap: balance; }
+.record-results .collection-heading h2 { gap: 10px; }
+.record-results .collection-heading .collection-count { padding: 2px 8px; font-size: 13px; }
+.rf-filter-count { color: var(--muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rf-filter-count:empty { display: none; }
+:is(.record-results, .agent-history-results, .unit-programs, .rf-file-text, .rf-result) mark {
+  color: #7c361b; background: #f6dfbf; box-shadow: 0 0 0 1px #f6dfbf; border-radius: 3px;
+}
+.agent-conversation-tools .history-field { height: 40px; }
+.agent-conversation-tools .search-feedback { grid-column: 1 / -1; padding-inline: 5px; }
+.agent-history-results:empty { display: none; }
+.agent-conversation-tools .agent-history-results > p { margin: 0; padding: 17px 8px 19px; line-height: 1.7; }
+.agent-conversation-tools #agentSearchConversations { height: 40px; }
+.ie-board-actions .ie-search { width: clamp(235px,23cqw,304px); }
+.ie-board-actions .ie-search :is(#ieGpuSearch,#labSearch) { width: 100%; height: 35px; font-size: 14px; }
+.ie-board-actions .ie-search > .icon { width: 16px; height: 16px; }
+@container (max-width: 560px) {
+  .ie-board-actions .ie-search { width: 100%; }
+}
+.rf-find-field { flex: 1 1 176px; min-width: 0; }
+.rf-find-field input[type="search"] { height: 33px; }
+.rf-find .rf-find-field > .icon { height: 16px; width: 16px; }
+.rf-find [role="status"] { color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.rf-code-stack .rf-find-highlight {
+  position: absolute; border-radius: 3px; pointer-events: none; background: #edab5566;
+  outline: 1px solid #edab55aa;
+}
+.rf-find { container-type: inline-size; flex-wrap: wrap; }
+@container (width < 420px) {
+  .rf-find .rf-find-field { flex-basis: 100%; }
+  .rf-find [role="status"] { margin-right: auto; }
+}
+
+/* Stand-alone inputs retain their own focus indicator. Code and terminal buffers own their metrics. */
+:is(.dialog-body, .capture-grid, .preference-fields, .rf-dialog, .agent-title-editor, .monitor-page, .obs-connection-dialog, .overview-drawer)
+  :is(textarea, input:not([type=hidden],[type=search],[type=checkbox],[type=radio],[type=file])):not(.gpu-stepper input) {
+  border: 1px solid var(--field-line); background: var(--surface); border-radius: 10px;
+  color: var(--field-ink); font-size: 15px; caret-color: var(--accent);
+  box-shadow: none; outline: none; transition: var(--field-motion); padding-inline: 12px;
+}
+:is(.dialog-body, .capture-grid, .preference-fields, .rf-dialog, .agent-title-editor, .monitor-page, .obs-connection-dialog, .overview-drawer)
+  :is(textarea,input):not([type=search],[type=checkbox],[type=radio],[type=file],.gpu-stepper input):hover {
+  border-color: var(--field-hover);
+}
+:is(.dialog-body, .capture-grid, .preference-fields, .rf-dialog, .agent-title-editor, .monitor-page, .obs-connection-dialog, .overview-drawer)
+  :is(textarea,input):not([type=search],[type=checkbox],[type=radio],[type=file],.gpu-stepper input):focus {
+  border-color: var(--field-active); box-shadow: var(--field-ring); background: var(--surface); outline: none;
+}
+:is(.entry-dialog,.capture-grid,.rf-dialog,.preference-fields,.agent-title-editor,.obs-connection-dialog)
+  :is(textarea.compact-textarea,input:not([type=search],[type=checkbox],[type=radio],[type=hidden],[type=file])) {
+  height: 42px; min-height: 42px; line-height: 1.5; padding-block: 8px;
+}
+:is(.dialog-grid,.capture-grid,.preference-fields,.rf-dialog-body) label > span {
+  margin: 0 0 6px; font-weight: 500; color: var(--ink-soft); font-size: 13px;
+}
+:is(.dialog-grid,.capture-grid,.preference-fields,.rf-dialog-body) label:focus-within > span { color: var(--accent-ink); }
+.gpu-stepper:focus-within { border-color: var(--field-active); box-shadow: var(--field-ring); }
+.gpu-stepper input:focus { border-color: var(--line); background: var(--paper); outline: none; box-shadow: none; }
+:is(.agent-chat,.entry-dialog,.capture-panel,.overview-drawer) textarea { transition: var(--field-motion); scrollbar-width: thin; scrollbar-color: #cbc2b5 transparent; }
+.agent-chat .agent-composer-wrap { border-color: var(--field-line); transition: var(--field-motion); }
+.agent-chat .agent-composer-wrap:focus-within { border-color: var(--field-active); box-shadow: var(--field-ring), 0 5px 20px #4c34100a; }
+.agent-chat #agentComposer { caret-color: var(--accent); max-height: min(320px, 32dvh); }
+.overview-drawer #aiQuestion { min-height: 104px; padding: 12px; line-height: 1.75; }
+
+/* A single writing surface for quick notes, with actions outside the text area. */
+.capture-panel[open] { border-color: var(--field-line); box-shadow: 0 3px 16px #59402408; }
+.capture-panel[open] > summary { min-height: 50px; }
+.capture-panel[open] .capture-summary-hint { display: none; }
+.capture-writing { border-radius: 12px; border: 1px solid var(--line); background: var(--paper); transition: var(--field-motion); }
+.capture-writing:hover { border-color: var(--field-hover); }
+.capture-writing:focus-within { border-color: var(--field-active); background: var(--surface); box-shadow: var(--field-ring); }
+.capture-writing #captureContent, .capture-writing #captureContent:focus {
+  display: block; border: none; background: transparent; line-height: 1.8; font-size: 16px; padding: 12px 15px 4px;
+  box-shadow: none; outline: none; caret-color: var(--accent); min-height: 83px; max-height: min(340px,42dvh);
+}
+.capture-footnote { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin: 5px 14px 10px; font-size: 12px; color: var(--muted); }
+.capture-footnote kbd { font-size: 11px; line-height: 1.35; padding: 0 4px; }
+.capture-bottom { margin-top: 14px; }
+.capture-more > summary { font-size: 13px; }
+.capture-more[open] .capture-grid { border-top: 1px solid var(--line); padding-block: 14px 3px; margin-top: 8px; }
+
+/* The note and rendered preview keep stable, independent scrolling areas. */
+.entry-dialog .entry-title-field { min-width: 0; }
+.entry-dialog .dialog-body .entry-title-field #editTitle {
+  display: block; min-height: 46px; line-height: 1.45; padding: 4px 0 8px; font-size: clamp(20px,1.75vw,25px);
+  border-width: 0 0 1px; border-radius: 0; background: transparent; font-weight: 600; box-shadow: none;
+}
+.entry-dialog .entry-title-field #editTitle::placeholder { color: #928779; font-weight: 500; }
+.entry-dialog .entry-title-field #editTitle:focus { border-color: var(--field-active); }
+.writing-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+#writingCount { font-size: 13px; margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+#writingModeButton { color: var(--ink-soft); font-size: 14px; }
+#writingModeButton[aria-pressed=true] { background: var(--tint); color: var(--accent-ink); }
+.entry-dialog .edit-composer { min-width: 0; gap: 15px; }
+.entry-dialog .edit-composer :is(.edit-write-pane,.edit-preview-pane) { min-height: 0; min-width: 0; align-content: stretch; }
+.entry-dialog .edit-composer :is(.edit-write-pane,.edit-preview-pane) > span { margin: 0; height: 21px; font-size: 13px; font-weight: 500; }
+.entry-dialog .edit-composer #editContent, .entry-dialog .edit-composer .edit-preview {
+  display: block; width: 100%; height: clamp(190px,27dvh,360px); min-height: 0; max-height: none;
+  padding: 14px 16px; font-size: 16px; line-height: 1.85; border-radius: 12px;
+  overflow-y: auto; scroll-padding-block: 16px; overscroll-behavior: contain;
+}
+.entry-dialog .edit-preview { background: #f8f6f0; border: 1px solid #ebe5db; scrollbar-width: thin; }
+.entry-dialog .edit-preview .entry-content { margin: 0; font-size: inherit; line-height: inherit; }
+.entry-dialog .edit-preview .entry-content > :first-child { margin-top: 0; }
+.entry-dialog .edit-preview .preview-empty { margin: 0; color: var(--field-placeholder); }
+.entry-dialog.writing-mode[open] { width: min(1380px,calc(100vw - 32px)); max-height: calc(100dvh - 32px); }
+.entry-dialog.writing-mode form { height: calc(100dvh - 36px); }
+.entry-dialog.writing-mode .dialog-body { grid-template-rows: auto auto minmax(185px,1fr); }
+.entry-dialog.writing-mode .dialog-body > :is(.dialog-grid,.similar-panel,.resource-editor) { display: none; }
+.entry-dialog.writing-mode .edit-composer :is(#editContent,.edit-preview) { height: 100%; padding: clamp(14px,1.7vw,28px); font-size: 17px; line-height: 1.95; }
+.entry-dialog.writing-mode .edit-composer:not(.mode-split) { width: min(100%,880px); margin-inline: auto; }
+@media (max-width: 1140px) {
+  .command-strip .search-box { width: 220px; }
+}
+@media (max-width: 860px) {
+  .command-strip .search-box { width: auto; }
+  .command-strip .search-box kbd { display: none; }
+  .entry-dialog.writing-mode .edit-composer.mode-split { grid-template-rows: repeat(2,minmax(0,1fr)); grid-template-columns: 1fr; }
+  .entry-dialog.writing-mode .dialog-body:has(.mode-split) { grid-template-rows: auto auto minmax(330px,1fr); }
+}
+@media (max-width: 550px) {
+  .command-strip .search-box { padding-inline: 9px; gap: 6px; }
+  .command-strip .search-box #globalSearch { font-size: 14px; }
+  .command-strip .search-box #searchIcon, .command-strip .search-box #searchIcon .icon { width: 16px; height: 16px; }
+  .entry-dialog .editor-tools .chip-button { padding: 5px 10px; }
+  .entry-dialog.writing-mode[open] { width: calc(100vw - 12px); max-height: calc(100dvh - 16px); }
+  .entry-dialog.writing-mode form { height: calc(100dvh - 20px); }
+  .writing-tools { gap: 5px; }
+  #writingModeButton { padding-inline: 5px; font-size: 13px; }
+  .capture-body { padding-inline: 11px; }
+  .capture-footnote { margin-inline: 10px; }
+  .capture-footnote > span:last-child, #writingCount { display: none; }
+  .writing-tools .editor-tools { margin-right: auto; }
+  .agent-conversation-tools > div .search-clear { padding: 0; }
+}
+@media (forced-colors: active) {
+  /* The hidden text mirror still measures matches, even with native text colors. */
+  .rf-code-stack .rf-highlight { display: block; visibility: hidden; }
+  .rf-code-stack .rf-find-highlight { z-index: 1; background: transparent; outline: 2px solid Highlight; }
+  [data-search-field]:focus-within, .capture-writing:focus-within, .agent-chat .agent-composer-wrap:focus-within,
+  .gpu-stepper:focus-within, :is(input,textarea):focus-visible:not([data-search-field] input,.capture-writing textarea,.agent-composer-wrap textarea,.gpu-stepper input) {
+    outline: 2px solid Highlight !important; outline-offset: 1px;
+  }
+}

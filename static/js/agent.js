@@ -78,7 +78,6 @@ async function loadAgentWorkspace({ renderNow = true } = {}) {
   if (state.agent.loading) return;
   state.agent.loading = true;
   state.agent.error = "";
-  if (renderNow) renderContent();
   try {
     const [status, conversations, tasks, events] = await Promise.all([
       api("/api/agent/status"),
@@ -100,7 +99,7 @@ async function loadAgentWorkspace({ renderNow = true } = {}) {
     state.agent.loading = false;
     if (renderNow) {
       renderNav();
-      renderContent();
+      if (state.view === "agent") renderContent();
     }
   }
 }
@@ -211,7 +210,8 @@ async function pollAgentEvents() {
     localStorage.setItem("researchAgentLastEventId", String(state.agent.lastEventId));
     state.agent.status=await api("/api/agent/status");
     renderNav();
-    if (state.view === "agent" && !state.agent.sending) renderContent();
+    const panel = $("#agentOperationDetails");
+    if (panel) panel.outerHTML = renderAgentOperations();
   } catch {
     // A transient local-server failure must not create a notification loop.
   }
@@ -271,10 +271,55 @@ function renderAgentTask(task) {
     </article>`;
 }
 
+// Loading a conversation can finish mid-composition. Leave the live editor
+// attached when updating the same draft, preserving IME, selection and undo.
+function renderAgentPage(content) {
+  const editor = $("#agentComposer", content);
+  const sameDraft = editor && state.agent.renderedConversation === state.agent.conversationId
+    && !editor.disabled && !state.agent.sending && editor.value === state.agent.draft;
+  if (!sameDraft) {
+    content.innerHTML = renderAgent();
+    return;
+  }
+
+  const draft = document.createElement("template");
+  draft.innerHTML = renderAgent();
+  const page = $(".agent-page", content);
+  const chat = $(".agent-chat", page);
+  const next = $(".agent-chat", draft.content);
+  chat.className = next.className;
+  $(".agent-error", page)?.remove();
+  const error = $(".agent-error", draft.content);
+  if (error) chat.before(error);
+  $("#agentOperationDetails", page).replaceWith($("#agentOperationDetails", draft.content));
+
+  // Keep the open history filter as well, including any in-flight results.
+  const header = $(".agent-chat-head", chat);
+  const toolbar = $(".agent-chat-head", next);
+  if (header.querySelector(".agent-conversation-tools[open]") && !toolbar.classList.contains("renaming")) {
+    header.firstElementChild.replaceWith(toolbar.firstElementChild);
+    $(".agent-engine-label", header).replaceWith($(".agent-engine-label", toolbar));
+    if (!$("#agentConversationSearch", header).value && !$(".agent-history-results", header).dataset.request) {
+      $(".agent-history-results", header).replaceWith($(".agent-history-results", toolbar));
+      $("#agentHistoryCount", header).replaceWith($("#agentHistoryCount", toolbar));
+      $("#agentMoreConversations", header).hidden = $("#agentMoreConversations", toolbar).hidden;
+    }
+  } else {
+    header.replaceWith(toolbar);
+  }
+  $(".agent-welcome", chat)?.remove();
+  $(".agent-starters", chat)?.remove();
+  $("#agentTranscript", chat).replaceWith($("#agentTranscript", next));
+  $(".agent-jump", chat).replaceWith($(".agent-jump", next));
+  const welcome = $(".agent-welcome", next);
+  if (welcome) $("#agentTranscript", chat).before(welcome);
+  const starters = $(".agent-starters", next);
+  if (starters) $(".agent-composer-wrap", chat).after(starters);
+  refreshAgentFiles();
+}
+
 function renderAgent() {
   const status = state.agent.status || {};
-  const activeTasks = state.agent.tasks.filter(task => task.status === "active").length;
-  const recentEvents = [...state.agent.events].reverse().slice(0, 8);
   const hasChat = Boolean(state.agent.messages.length || state.agent.sending || state.agent.hasMore);
   const suggestions = [
     ["notebook", "回顾研究进展", "总结最近 7 天的研究进展和未解决问题"],
@@ -290,9 +335,13 @@ function renderAgent() {
         <details class="agent-conversation-tools" data-ui-key="agent-search">
           <summary aria-label="查找历史会话" title="查找历史会话">${icon("search")}<span>历史会话</span></summary>
           <div>
-            <input type="search" id="agentConversationSearch" aria-label="会话标题关键词" placeholder="搜索会话标题" />
+            <div class="history-field" data-search-field>${icon("search")}
+              <input type="search" id="agentConversationSearch" aria-label="会话标题关键词" aria-keyshortcuts="Control+K Meta+K" placeholder="搜索会话标题" autocomplete="off" spellcheck="false" />
+              ${searchClearButton()}
+            </div>
             <button class="ghost-button" id="agentSearchConversations">搜索</button>
-            <div class="agent-history-results" aria-live="polite">${agentHistoryRows(state.agent.conversations)}</div>
+            <div id="agentHistoryCount" class="search-feedback" role="status">最近会话 · ${state.agent.conversations.length} 条</div>
+            <div class="agent-history-results">${agentHistoryRows(state.agent.conversations)}</div>
             <button class="text-button" id="agentMoreConversations" ${state.agent.conversations.length < 30 ? "hidden" : ""}>加载更多</button>
           </div>
         </details>
@@ -312,25 +361,42 @@ function renderAgent() {
       ${!hasChat ? `<div class="agent-starters">${suggestions.map(([glyph,title,prompt]) => `<button type="button" data-agent-prompt="${escapeAttribute(prompt)}" title="${escapeAttribute(prompt)}">${icon(glyph)}${title}</button>`).join("")}</div>` : ""}
       <p class="agent-composer-hint">Enter 发送 · Shift + Enter 换行<span> · 批量修改、归档和删除前会确认</span></p>
     </section>
+    ${renderAgentOperations()}
+  </div>`;
+}
+
+function renderAgentOperations() {
+  const status = state.agent.status || {};
+  const activeTasks = state.agent.tasks.filter(task => task.status === "active").length;
+  const recentEvents = [...state.agent.events].reverse().slice(0, 8);
+  return `
     <details class="agent-operation-details" id="agentOperationDetails" data-ui-key="agent-operations" ${state.agent.operationsOpen ? "open" : ""}><summary><span>后台任务与通知</span><span>${activeTasks} 个活动任务${status.unreadEvents ? ` · ${status.unreadEvents} 条未读` : ""}</span></summary><aside class="agent-operations">
       <section class="panel agent-task-panel"><div class="section-title"><h2>后台任务</h2><span>${status.runner ? "执行器运行中" : "执行器未启动"}</span></div><div class="agent-task-list">${state.agent.tasks.length ? state.agent.tasks.map(renderAgentTask).join("") : empty("尚未创建后台任务")}</div></section>
       <section class="panel agent-event-panel"><div class="section-title"><h2>通知与事件</h2></div><div class="agent-event-list">${recentEvents.length ? recentEvents.map(event => `<article><span>${icon(event.kind === "condition_met" ? "bell" : "triangle-alert")}</span><div><strong>${escapeHtml(event.title)}</strong><p>${escapeHtml(event.body)}</p><time>${gpuFormatTime(event.created_at)}</time>${event.acknowledged ? "" : `<button class="text-button" data-agent-ack="${event.id}">标为已读</button>`}</div></article>`).join("") : empty("暂无通知")}</div></section>
-    </aside></details>
-  </div>`;
+    </aside></details>`;
+}
+
+function refreshAgentFiles() {
+  const tray = $(".agent-attachment-tray");
+  if (!tray) return;
+  tray.outerHTML = renderAgentFileTray();
+  $("#agentUploadButton").disabled = state.agent.uploading || state.agent.sending;
+  $("#agentSendButton").disabled = state.agent.uploading || state.agent.sending;
+  $("#agentThinkingStatus").textContent = state.agent.uploading ? "正在本机解析…" : "";
+  $("#agentAttachments").value = "";
 }
 
 async function uploadAgentAttachments(files) {
   if (state.agent.uploading || state.agent.sending) return;
   if (state.agent.attachments.length+files.length>8) { toast("每条消息最多 8 个附件。"); return; }
-  state.agent.draft=$("#agentComposer")?.value || state.agent.draft;
-  state.agent.uploading=true; renderContent();
+  state.agent.uploading=true; refreshAgentFiles();
   try { for (const file of files) {
     if (file.size>20*1024*1024) throw new Error(file.name+" 超过 20 MiB");
     const data=(await fileToDataUrl(file)).split(",")[1];
     const result=await api("/api/agent/uploads",{method:"POST",body:JSON.stringify({filename:file.name,data,conversationId:state.agent.conversationId || undefined})});
     state.agent.attachments.push(result);
   }} catch(error) { toast("上传失败："+error.message); }
-  finally { state.agent.uploading=false; renderContent(); }
+  finally { state.agent.uploading=false; refreshAgentFiles(); }
 }
 
 async function stopAgentGeneration() {
@@ -417,16 +483,32 @@ async function loadOlderAgentMessages() {
     if (button) button.disabled = false;
   }
 }
-function agentHistoryRows(items) {
-  if (!items.length) return '<p>还没有匹配的会话</p>';
+function agentHistoryRows(items, query = "") {
+  if (!items.length) return query ? "<p>没有匹配的会话，试试更短的关键词</p>" : "<p>还没有历史会话</p>";
   return items.map(item => `
     <button type="button" data-history-id="${escapeAttribute(item.id)}" ${state.agent.sending ? "disabled" : ""}>
-      ${icon("clock")}<span>${escapeHtml(item.title || "未命名会话")}</span>
+      ${icon("clock")}<span>${markSearchText(item.title || "未命名会话", query)}</span>
     </button>`).join("");
 }
 
-// A title search should not replace the current conversation or rerender its draft.
+let historyTimer;
+document.addEventListener("compositionstart", event => {
+  if (event.target.id === "agentConversationSearch") clearTimeout(historyTimer);
+});
+bindLiveSearch("agentConversationSearch", input => {
+  clearTimeout(historyTimer);
+  const count = $("#agentHistoryCount");
+  count.textContent = "正在查找…";
+  $("#agentMoreConversations").hidden = true;
+  $(".agent-history-results").replaceChildren();
+  historyTimer = setTimeout(() => {
+    if (input.isConnected) moreAgentConversations(true).catch(error => toast(error.message));
+  }, input.value ? 160 : 0);
+});
+
+// Keep the transcript, draft, selection and undo stack intact during searches.
 async function moreAgentConversations(reset = false) {
+  clearTimeout(historyTimer);
   const input = $("#agentConversationSearch");
   const rows = $(".agent-history-results");
   const more = $("#agentMoreConversations");
@@ -436,19 +518,31 @@ async function moreAgentConversations(reset = false) {
   const params = new URLSearchParams({ search, offset, limit: pageSize + 1 });
   const request = String(Number(rows.dataset.request || 0) + 1);
   rows.dataset.request = request;
-  const { conversations } = await api(`/api/agent/conversations?${params}`);
-  if (!input.isConnected || rows.dataset.request !== request || search !== input.value.trim()) return;
+  const current = () => input.isConnected && rows.dataset.request === request && search === input.value.trim();
+  const count = $("#agentHistoryCount");
+  count.textContent = "正在查找…";
+  let conversations;
+  try {
+    ({ conversations } = await api(`/api/agent/conversations?${params}`));
+  } catch (error) {
+    if (!current()) return;
+    count.textContent = "搜索失败，请重试";
+    throw error;
+  }
+  if (!current()) return;
   const items = conversations.slice(0, pageSize);
+  const moreAvailable = conversations.length > pageSize;
+  count.textContent = `${search ? "匹配会话" : "最近会话"} · ${offset + items.length}${moreAvailable ? "+" : ""} 条`;
   if (!offset) {
-    rows.innerHTML = agentHistoryRows(items);
+    rows.innerHTML = agentHistoryRows(items, search);
     rows.scrollTop = 0;
   } else if (items.length) {
-    rows.insertAdjacentHTML("beforeend", agentHistoryRows(items));
+    rows.insertAdjacentHTML("beforeend", agentHistoryRows(items, search));
   }
   rows.dataset.search = search;
   if (offset && document.activeElement === more) (rows.children[offset] || input).focus();
-  more.hidden = conversations.length <= pageSize;
-  if (input.closest("details").open && !offset) input.focus({preventScroll: true});
+  more.hidden = !moreAvailable;
+  if (document.activeElement?.id === "agentSearchConversations") input.focus({ preventScroll: true });
 }
 
 function openAgentHistoryItem(item) {

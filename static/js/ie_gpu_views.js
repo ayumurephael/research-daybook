@@ -54,11 +54,12 @@ function processMatches(p, term) {
 }
 function visibleIeHosts() {
   const term = state.gpu.search.trim().toLowerCase();
+  const index = /^gpu\s*(\d+)$/.exec(term)?.[1];
   const field = {free:"memory_free_mib", memory:"memory_used_mib", utilization:"utilization_gpu_pct", temperature:"temperature_c"}[state.gpu.sort];
   return gpuVisibleServers().map(server => {
-    const hostMatches = `${nodeName(server)} ${server.port}`.toLowerCase().includes(term);
+    const hostMatches = index == null && `${nodeName(server)} ${server.port}`.toLowerCase().includes(term);
     const gpus = (server.gpus || []).filter(gpu =>
-      hostMatches || `${gpu.name} ${gpu.uuid || ""} GPU ${gpu.index}`.toLowerCase().includes(term) ||
+      index != null ? Number(gpu.index) === Number(index) : hostMatches || `${gpu.name} ${gpu.uuid || ""} GPU ${gpu.index}`.toLowerCase().includes(term) ||
       (programsOn(gpu) || []).some(p => processMatches(p, term)));
     gpus.sort((a,b) => (field ? (b[field] ?? -1) - (a[field] ?? -1) : 0) || a.index - b.index);
     return {...server, gpus, hostMatches};
@@ -93,8 +94,8 @@ function previewPrograms(gpu, term) {
   const names = [...new Set(examples.map(p => processName(p).split("/").pop()))].filter(Boolean);
   const owners = [...new Set(examples.map(p => p.owner).filter(Boolean))];
   const namesLabel = names.join("、"), ownerLabel = owners.join("、");
-  return `<span class="unit-program-name" title="${escapeAttribute(namesLabel)}">${escapeHtml(namesLabel)}</span>
-    ${owners.length ? `<span class="unit-owner" title="${escapeAttribute(ownerLabel)}">${escapeHtml(ownerLabel)}</span>` : ""}`;
+  return `<span class="unit-program-name" title="${escapeAttribute(namesLabel)}">${markSearchText(namesLabel, term)}</span>
+    ${owners.length ? `<span class="unit-owner" title="${escapeAttribute(ownerLabel)}">${markSearchText(ownerLabel, term)}</span>` : ""}`;
 }
 function cardProcessTable(gpu, key, term = state.gpu.search.trim().toLowerCase()) {
   const rows = programsOn(gpu);
@@ -144,42 +145,59 @@ function renderGpuUnit(server, gpu, mixedModel) {
         <span class="unit-meter${pct == null || freePct == null ? " unavailable" : ""}" aria-hidden="true"><i class="unit-meter-used" style="width:${pct ?? 0}%"></i><i class="unit-meter-free" style="width:${freePct ?? 0}%"></i></span>
         <small class="unit-memory-free">可用 ${memory(free)}</small></span>
       <span class="unit-compute"><span class="unit-mobile-label">负载 </span>${obsNumber(load,0,"%")}</span>
-      <span class="unit-programs">${gpu.lab ? `<span class="unit-owner">${escapeHtml(gpu.owners || "—")}</span>` : previewPrograms(gpu,server.group ? "" : state.gpu.search.trim().toLowerCase())}</span>
+      <span class="unit-programs">${gpu.lab ? `<span class="unit-owner">${markSearchText(gpu.owners || "—", state.groupGpu.search.trim())}</span>` : previewPrograms(gpu,server.group ? "" : state.gpu.search.trim().toLowerCase())}</span>
       <span class="unit-open"><span>${gpu.lab ? "详情" : programs ? `${programs.length} 个进程` : "查看"}</span>${icon("chevron-down")}</span>
     </summary><div class="unit-detail">${open ? cardBody(server,gpu,key) : ""}</div></details>`;
+}
+function nodeIdleBadge(server) {
+  const idle = (server.gpus || []).filter(gpu => gpuStatus(gpu) === "idle").length;
+  return idle ? `<span class="node-idle">空闲 ${idle}</span>` : "";
 }
 function renderNode(server) {
   const source = state.gpu.payload?.servers?.find(s => String(s.port) === String(server.port)) || server;
   const devices = server.gpus || [], models = [...new Set((source.gpus || []).map(gpu => modelName(gpu.name)))];
   const host = nodeName(server), key = nodeKey(server), opened = !closedNodes.has(key);
   const count = source.gpus?.length || 0;
-  const idle = (source.gpus || []).filter(gpu => gpuStatus(gpu) === "idle").length;
   const countLabel = devices.length === count ? `${count} 张 GPU` : `${devices.length} / ${count} 张 GPU`;
   return `<section class="ie-node${!server.ok ? " node-offline" : ""}" aria-label="${escapeAttribute(host)}">
     <details class="ie-node-fold" data-node-key="${escapeAttribute(key)}" data-ui-key="host-${escapeAttribute(key)}"${opened ? " open" : ""}>
     <summary class="node-heading"><span class="node-mark" aria-hidden="true">${icon("server")}</span>
       <span class="node-name"><strong>${escapeHtml(host)}</strong><span><code>SSH ${escapeHtml(server.port)}</code>${models.length ? `<i></i>${escapeHtml(models.join(" · "))}` : ""}</span></span>
-      <span class="node-count">${idle ? `<span class="node-idle">空闲 ${idle}</span>` : ""}${server.ok ? countLabel : "未连接"}</span><span class="node-chevron">${icon("chevron-down")}</span></summary>
+      <span class="node-count">${nodeIdleBadge(source)}${server.ok ? countLabel : "未连接"}</span><span class="node-chevron">${icon("chevron-down")}</span></summary>
     ${!server.ok ? `<div class="node-error">${icon("triangle-alert")}<span>${escapeHtml(server.error || "此入口未返回数据")}</span></div>` :
       devices.length ? `<div class="unit-labels" aria-hidden="true"><span>设备</span><span>已用 / 总显存</span><span>GPU 负载</span><span>程序 / 用户</span><span></span></div>
       <div class="node-units">${devices.map(gpu => renderGpuUnit(server,gpu,models.length > 1)).join("")}</div>` : '<p class="unit-empty">此入口未返回 GPU</p>'}</details>
     <button class="node-info" ${deviceAttributes(server)} aria-label="${escapeAttribute(host)} 主机详情" title="主机详情">${icon("settings")}</button></section>`;
 }
-function renderIeBoard(summary) {
+function gpuSearchFeedback(count, extra = "") {
+  return `<div class="search-feedback" role="status">匹配 ${count} 张 GPU${extra}</div>`;
+}
+function gpuEmptyResults() {
+  return '<div class="ie-board-empty">没有符合条件的 GPU<button type="button" class="text-button" data-monitor-reset>清除筛选</button></div>';
+}
+function ieResults() {
   const g = state.gpu, visible = visibleIeHosts();
+  if (!g.payload) return `<div class="ie-board-empty" role="status">${g.loading ? "正在读取设备…" : "尚未取得设备采样"}</div>`;
+  const count = visible.reduce((n, server) => n + (server.ok ? server.gpus.length : 0), 0);
+  const errors = visible.filter(server => !server.ok).length;
+  const feedback = g.search.trim() ? gpuSearchFeedback(count, errors ? ` · ${errors} 个异常入口` : "") : "";
+  const empty = !visible.length && (g.filter !== "all" || g.search.trim()) ? gpuEmptyResults() : "";
+  return feedback + (visible.map(renderNode).join("") || empty || '<div class="ie-board-empty" role="status">尚未取得设备采样</div>');
+}
+function renderIeBoard(summary) {
+  const g = state.gpu;
   const loaded = Boolean(g.payload);
   const filters = [["all","全部",summary.total],["idle","空闲",summary.idle],["busy","占用",summary.busy]];
   if (summary.unknown || g.filter === "unknown") filters.push(["unknown","未知",summary.unknown]);
   if (summary.errors || g.filter === "error") filters.push(["error","异常入口",summary.errors]);
   const order = [["index","GPU 编号"],["free","可用显存最多"],["memory","显存占用最多"],["utilization","计算负载最高"],["temperature","温度最高"]];
-  const filtered = g.filter !== "all" || g.search.trim();
   return `<section class="ie-board${g.viewMode === "compact" ? " is-dense" : ""}" aria-label="按主机查看 GPU">
     <div class="ie-board-tools"><div class="ie-status-tabs" role="group" aria-label="GPU 状态">${filters.map(([value,label,n]) =>
     `<button type="button" data-gpu-filter="${value}" aria-pressed="${g.filter === value}">${label}<span>${loaded ? n : "—"}</span></button>`).join("")}</div>
-    <div class="ie-board-actions"><label class="ie-search">${icon("search")}<input id="ieGpuSearch" type="search" value="${escapeAttribute(g.search)}" placeholder="主机、型号、用户或 PID" aria-label="查找主机、型号、程序、用户或 PID"></label>
+    <div class="ie-board-actions"><div class="ie-search" data-search-field>${icon("search")}<input id="ieGpuSearch" type="search" value="${escapeAttribute(g.search)}" placeholder="主机、型号、用户或 PID" aria-label="查找主机、型号、程序、用户或 PID" autocomplete="off" spellcheck="false">${searchClearButton()}</div>
     <select id="ieGpuSort" aria-label="设备排序">${order.map(([key,name])=>`<option value="${key}" ${g.sort === key ? "selected" : ""}>${name}</option>`).join("")}</select>
     <button type="button" class="ie-density" id="gpuViewModeButton" aria-pressed="${g.viewMode === "compact"}" title="切换行距">${icon("list")}紧凑</button></div></div>
-    <div class="ie-nodes">${visible.map(renderNode).join("") || `<div class="ie-board-empty" role="status">${g.loading ? "正在读取设备…" : filtered ? "没有符合条件的 GPU" : "尚未取得设备采样"}${filtered ? '<button class="text-button" data-monitor-reset>清除筛选</button>' : ""}</div>`}</div></section>`;
+    <div class="ie-nodes">${ieResults()}</div></section>`;
 }
 
 function capacityByModel(servers) {
@@ -215,6 +233,12 @@ function renderMonitorControls() {
   return `<div class="monitor-settings-inner">${switches}</div>`;
 }
 
+function ieIdleTrend(total) {
+  const g = state.gpu;
+  const trend = g.historyScope === gpuStatusQuery() && g.historyThresholds === JSON.stringify(gpuThresholds()) ? g.history : [];
+  return gpuTrend(trend, "idle", total, "空闲 GPU 数量");
+}
+
 function renderGpu() {
   const g = state.gpu, config = g.config;
   if (!config) {
@@ -227,7 +251,6 @@ function renderGpu() {
   const time = g.payload?.fetched_at ? gpuFormatTime(g.payload.fetched_at) : "";
   const failed = Boolean(g.error || (servers.length && !totals.reachable));
   const stamp = g.loading ? "正在刷新" : g.error && time ? `更新失败 · 上次 ${time}` : failed ? "采样失败" : time ? `更新于 ${time}` : "等待采样";
-  const trend = g.historyScope === gpuStatusQuery() && g.historyThresholds === JSON.stringify(gpuThresholds()) ? g.history : [];
   return `<div class="monitor-page ie-workbench span-2">
     <div class="monitor-bar">${renderMonitorTargets(config)}<div class="monitor-actions">
       ${config.validation_fixture || config.live_preview_source ? '<span class="monitor-preview">示例数据</span>' : ""}
@@ -237,7 +260,7 @@ function renderGpu() {
     ${servers.filter(s => s.host_key).map(renderHostKeyApproval).join("")}
     ${renderIeBoard(totals)}
     <div class="monitor-extras">${monitorDisclosure("ie-monitor-options","监控设置",renderMonitorControls())}
-      ${monitorDisclosure("ie-capacity","容量与趋势",`<h3>各型号最高可用显存</h3>${capacityByModel(servers)}<h3>空闲 GPU 趋势</h3>${gpuTrend(trend,"idle",totals.total,"空闲 GPU 数量")}`)}</div></div>`;
+      ${monitorDisclosure("ie-capacity","容量与趋势",`<h3>各型号最高可用显存</h3>${capacityByModel(servers)}<h3>空闲 GPU 趋势</h3>${ieIdleTrend(totals.total)}`)}</div></div>`;
 }
 
 function hostDetail(server) {
@@ -333,11 +356,18 @@ document.addEventListener("click", event => {
     updateCardOrder(details, field, field === oldOrder.field ? !oldOrder.descending : field !== "owner");
     details.querySelector(`[data-unit-sort="${field}"]`)?.focus({preventScroll:true});
   } else if (button.hasAttribute("data-monitor-reset")) {
-    state.gpu.search = ""; state.gpu.filter = "all"; renderContent(); document.getElementById("ieGpuSearch")?.focus();
+    const group = state.view === "groupGpu";
+    const field = document.getElementById(group ? "labSearch" : "ieGpuSearch");
+    const monitor = group ? state.groupGpu : state.gpu;
+    monitor.filter = "all"; monitor.search = "";
+    field.value = "";
+    updateGpuResults();
+    field.focus({preventScroll:true});
   } else if (button.hasAttribute("data-locate-unit")) {
     const key = button.dataset.locateUnit;
     state.gpu.search = ""; state.gpu.filter = "all";
-    renderContent();
+    document.getElementById("ieGpuSearch").value = "";
+    updateGpuResults();
     const card = [...document.querySelectorAll(".ie-gpu-unit")].find(node => node.dataset.uiKey === key);
     if (!card) return;
     card.closest(".ie-node-fold").open = true;
@@ -346,25 +376,94 @@ document.addEventListener("click", event => {
     card.scrollIntoView({block:"start",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"});
   }
 });
-function searchIeCards(input) {
-  if (input.value === state.gpu.search) return;
-  state.gpu.search = input.value;
-  const start = input.selectionStart, end = input.selectionEnd;
-  renderContent();
-  const field = document.getElementById("ieGpuSearch");
-  field?.focus({preventScroll:true}); field?.setSelectionRange(start,end);
+// An in-flight poll may finish after the user starts editing. Keep the active
+// controls attached while refreshing their siblings, including sample warnings.
+function renderGpuRefresh(view, thresholdInput) {
+  if (state.view !== view) return;
+  const page = document.querySelector("#content .monitor-page");
+  // Committing a threshold on blur happens before the destination receives
+  // its click. Avoid replacing the navigation, toolbar and steppers.
+  if (thresholdInput?.isConnected) {
+    const totals = gpuSummary(state.gpu.payload?.servers);
+    for (const key of ["idle", "busy"]) {
+      const badge = page.querySelector(`[data-gpu-filter="${key}"] span`);
+      if (badge) badge.textContent = state.gpu.payload ? totals[key] : "—";
+    }
+    const chart = page.querySelector('[data-ui-key="ie-capacity"] .monitor-disclosure-body');
+    if (chart) chart.lastElementChild.outerHTML = ieIdleTrend(totals.total);
+    // Thresholds affect membership only for the two availability filters.
+    if (["idle", "busy"].includes(state.gpu.filter)) {
+      const visible = visibleIeHosts().flatMap(s => s.gpus.map(gpu => deviceKey(s, gpu)));
+      const cards = page.querySelectorAll(".ie-nodes .ie-gpu-unit");
+      if (cards.length !== visible.length || visible.some((key,i) => cards[i].dataset.uiKey !== key)) return updateGpuResults();
+    }
+    for (const node of page.querySelectorAll(".ie-nodes .ie-node")) {
+      const server = monitorServer(node.querySelector(".node-info").dataset.monitorHost);
+      if (!server?.ok) continue;
+      const counts = node.querySelector(".node-count");
+      counts.querySelector(".node-idle")?.remove();
+      counts.insertAdjacentHTML("afterbegin", nodeIdleBadge(server));
+      for (const card of node.querySelectorAll(".ie-gpu-unit")) {
+        const current = findCard(card);
+        if (!current) continue;
+        const status = gpuStatus(current.gpu);
+        const label = card.querySelector(".unit-state");
+        label.className = "unit-state " + status;
+        label.innerHTML = `<i></i>${gpuStatusText(status)}`;
+      }
+    }
+    return;
+  }
+  const field = document.activeElement?.closest(".native-options")
+    ? page?.querySelector('.enhanced-select-trigger[aria-expanded="true"]')
+    : document.activeElement;
+  const pinned = field?.closest(".ie-board-actions, .monitor-settings-inner, .monitor-context, .monitor-targets");
+  if (!page || !pinned || !page.contains(pinned)) return renderContent();
+  const draft = document.createElement("template");
+  draft.innerHTML = view === "gpu" ? renderGpu() : renderGroupGpu();
+  const fresh = draft.content.querySelector(".monitor-page");
+  if (!fresh) return renderContent();
+  const layout = window.daybookWorkspace?.snapshot(page);
+  const region = pinned.closest(".ie-board, .monitor-bar, .monitor-extras");
+  const selector = region.matches(".ie-board") ? ".ie-board" : region.matches(".monitor-bar") ? ".monitor-bar" : ".monitor-extras";
+  const next = fresh.querySelector(`:scope > ${selector}`);
+  if (!next) return renderContent();
+  // Changes before or after the pinned region may include new or removed nodes.
+  while (region.previousElementSibling) region.previousElementSibling.remove();
+  while (region.nextElementSibling) region.nextElementSibling.remove();
+  while (next.previousElementSibling) region.before(fresh.firstElementChild);
+  while (next.nextElementSibling) region.after(fresh.lastElementChild);
+  if (region.matches(".ie-board")) {
+    region.querySelector(".ie-status-tabs").innerHTML = next.querySelector(".ie-status-tabs")?.innerHTML || "";
+    region.querySelector(".ie-nodes").replaceWith(next.querySelector(".ie-nodes"));
+  } else if (region.matches(".monitor-extras")) {
+    region.lastElementChild.replaceWith(next.lastElementChild);
+  } else {
+    region.querySelector(".monitor-actions").replaceWith(next.querySelector(".monitor-actions"));
+  }
+  if (layout) window.daybookWorkspace.restore(page, layout);
 }
-document.addEventListener("input", event => {
-  if (event.target.id === "ieGpuSearch" && !event.isComposing) searchIeCards(event.target);
-});
-document.addEventListener("compositionend", event => {
-  if (event.target.id === "ieGpuSearch") searchIeCards(event.target);
+
+// Keep the search and sort controls attached so the browser owns selection, IME and undo.
+function updateGpuResults() {
+  const results = document.querySelector(".monitor-page .ie-nodes");
+  if (!results) return;
+  const group = state.view === "groupGpu";
+  const monitor = group ? state.groupGpu : state.gpu;
+  for (const button of results.closest(".ie-board").querySelectorAll(".ie-status-tabs button")) {
+    button.setAttribute("aria-pressed", (button.dataset.gpuFilter ?? button.dataset.groupFilter) === monitor.filter);
+  }
+  results.innerHTML = group ? groupResults() : ieResults();
+}
+bindLiveSearch("ieGpuSearch", input => {
+  state.gpu.search = input.value;
+  updateGpuResults();
 });
 document.addEventListener("change", event => {
   const select = event.target;
   if (select.id === "ieGpuSort") {
-    state.gpu.sort = select.value; renderContent();
-    queueMicrotask(() => document.getElementById("ieGpuSort")?.closest(".enhanced-select")?.querySelector("button")?.focus({preventScroll:true}));
+    state.gpu.sort = select.value;
+    updateGpuResults();
   } else if (select.matches("[data-unit-order]")) {
     const details = select.closest(".ie-gpu-unit"), [field,dir] = select.value.split(":");
     updateCardOrder(details, field, dir === "desc");

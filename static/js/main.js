@@ -65,6 +65,10 @@ document.addEventListener("click", async (event) => {
     return;
   }
 
+  if (target.id === "writingModeButton") {
+    toggleWritingMode(!$("#entryDialog").classList.contains("writing-mode"));
+    return;
+  }
   if (target.dataset.editorMode) {
     setEditorMode(target.dataset.editorMode);
     renderEditPreview();
@@ -96,6 +100,7 @@ document.addEventListener("click", async (event) => {
 
   if (target.dataset.view) {
     const view = target.dataset.view;
+    resetRecordSearch();
     const activated = activateView(view);
     if (event.detail === 0 && target.matches(".nav-item") && !matchMedia("(max-width: 860px)").matches && state.view === view) {
       $(`#nav [data-view="${CSS.escape(view)}"]`)?.focus({ preventScroll: true });
@@ -125,9 +130,8 @@ document.addEventListener("click", async (event) => {
   }
 
   if (target.dataset.tag) {
-    state.search = target.dataset.tag;
-    $("#globalSearch").value = state.search;
-    renderContent();
+    $("#globalSearch").value = target.dataset.tag;
+    applyRecordQuery();
     return;
   }
 
@@ -192,7 +196,7 @@ document.addEventListener("click", async (event) => {
 
   if (target.dataset.gpuFilter) {
     state.gpu.filter = target.dataset.gpuFilter;
-    renderContent();
+    updateGpuResults();
     return;
   }
 
@@ -224,7 +228,11 @@ document.addEventListener("click", async (event) => {
   if (target.dataset.agentCopy) { const m=state.agent.messages.find(m=>String(m.id)===target.dataset.agentCopy); await navigator.clipboard.writeText(m?.content || ""); toast("已复制"); return; }
   if (target.dataset.agentRetry) { await retryAgentMessage(target.dataset.agentRetry); return; }
   if (target.dataset.agentAck) { await acknowledgeAgentEvent(target.dataset.agentAck); return; }
-  if (target.dataset.agentRemoveFile) { state.agent.draft=$("#agentComposer")?.value || state.agent.draft; state.agent.attachments=state.agent.attachments.filter(f=>f.id!==target.dataset.agentRemoveFile); renderContent(); return; }
+  if (target.dataset.agentRemoveFile) {
+    state.agent.attachments = state.agent.attachments.filter(f => String(f.id) !== target.dataset.agentRemoveFile);
+    refreshAgentFiles();
+    return;
+  }
   if (target.id==="agentStopButton") { await stopAgentGeneration(); return; }
   if (target.id==="agentOlderMessages") { await loadOlderAgentMessages(); return; }
   if (target.id==="agentSearchConversations") { await moreAgentConversations(true); return; }
@@ -261,9 +269,7 @@ document.addEventListener("click", async (event) => {
   } else if (target.id === "aiAskButton") {
     await askAi();
   } else if (target.id === "clearSearchButton") {
-    state.search = "";
-    $("#globalSearch").value = "";
-    renderContent();
+    clearSearchField($("#globalSearch"));
   } else if (target.id === "exportButton") {
     await exportJson();
   } else if (target.id === "exportIcsButton") {
@@ -325,9 +331,28 @@ $("#captureContent").addEventListener("keydown", async (event) => {
 
 });
 
-$("#globalSearch").addEventListener("input", (event) => {
-  state.search = event.target.value;
+$(".search-box").insertAdjacentHTML("beforeend", searchClearButton());
+let recordSearchTimer;
+$("#globalSearch").addEventListener("compositionstart", () => clearTimeout(recordSearchTimer));
+function resetRecordSearch() {
+  clearTimeout(recordSearchTimer);
+  state.search = "";
+  $("#globalSearch").value = "";
+}
+
+function applyRecordQuery() {
+  clearTimeout(recordSearchTimer);
+  const query = $("#globalSearch").value;
+  if (state.search === query) return;
+  state.search = query;
+  if ($(".search-box").classList.contains("hidden")) return;
   renderContent();
+  if (query.trim() && window.scrollY > 0) window.scrollTo({ top: 0, behavior: "instant" });
+}
+bindLiveSearch("globalSearch", input => {
+  clearTimeout(recordSearchTimer);
+  if (!input.value.trim()) applyRecordQuery();
+  else recordSearchTimer = setTimeout(applyRecordQuery, 95);
 });
 
 document.addEventListener("input", (event) => {
@@ -337,7 +362,8 @@ document.addEventListener("input", (event) => {
     autoResizeTextarea(target);
   }
   if (target.id === "editContent") {
-    renderEditPreview();
+    updateWritingCount();
+    if (!event.isComposing) scheduleEditPreview();
   }
   if (target.id === "captureContent") {
     localStorage.setItem("daybookCaptureDraft", target.value);
@@ -348,11 +374,7 @@ document.addEventListener("input", (event) => {
   } else if (target.id === "agentConversationTitleInput") {
     state.agent.renameValue = target.value;
   }
-  if (target.id === "gpuIdleMem") {
-    setGpuThreshold("mem", target.value, false);
-  } else if (target.id === "gpuIdleUtil") {
-    setGpuThreshold("util", target.value, false);
-  } else if (target.id === "gpuWatchIndex") {
+  if (target.id === "gpuWatchIndex") {
     const numeric = Number(target.value);
     state.gpu.watchIndex = target.value === "" || !Number.isFinite(numeric) ? "" : String(Math.max(0, Math.floor(numeric)));
     localStorage.setItem("thuIeGpuWatchIndex", state.gpu.watchIndex);
@@ -376,20 +398,43 @@ $("#entryDialog form").addEventListener("submit", async (event) => {
 document.addEventListener("keydown", (event) => {
   if (event.isComposing || event.keyCode === 229) return;
   if (handleCustomSelectKeydown(event)) return;
+  if (event.key === "Enter" && event.target.id === "globalSearch") {
+    event.preventDefault();
+    applyRecordQuery();
+    return;
+  }
+  if (event.key === "Enter" && ["gpuIdleMem","gpuIdleUtil"].includes(event.target.id)) {
+    event.preventDefault();
+    event.target.dispatchEvent(new Event("change", { bubbles: true }));
+    event.target.select();
+    return;
+  }
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
     if (document.querySelector("dialog[open]")) return;
+    if (event.target.closest(".rf-terminal-host, .xterm")) return;
     event.preventDefault();
     if (state.view === "gpuFiles") {
       window.ieFileWorkspace.focusFilter();
       return;
     }
-    const deviceSearch = $("#ieGpuSearch");
-    if (state.view === "gpu" && deviceSearch) {
-      deviceSearch.focus();
+    if (state.view === "agent") {
+      const history = $(".agent-conversation-tools");
+      if (history) {
+        history.open = true;
+        $("#agentConversationSearch").focus();
+        $("#agentConversationSearch").select();
+      }
+      return;
+    }
+    if (state.view === "gpu" || state.view === "groupGpu") {
+      const input = $(state.view === "gpu" ? "#ieGpuSearch" : "#labSearch");
+      input?.focus();
+      input?.select();
       return;
     }
     if ($(".search-box").classList.contains("hidden")) activateView("today").catch(error => toast(error.message));
     $("#globalSearch").focus();
+    $("#globalSearch").select();
   } else if (event.altKey && event.key.toLowerCase() === "q" && !document.querySelector("dialog[open]")) {
     const capture = $("#capturePanel");
     if (!capture.classList.contains("hidden")) {
@@ -403,12 +448,17 @@ document.addEventListener("keydown", (event) => {
     event.preventDefault();
     openNewEntry();
   } else if (event.key === "Escape") {
+    if (event.defaultPrevented) return;
     if ($("#entryDialog").open) {
-      $("#entryDialog").close();
-    } else if (state.search) {
-      state.search = "";
-      $("#globalSearch").value = "";
-      renderContent();
+      if ($("#entryDialog").classList.contains("writing-mode")) {
+        event.preventDefault();
+        toggleWritingMode(false);
+      }
+      return; // Let the native dialog handle ordinary Escape.
+    }
+    if (document.querySelector("dialog[open]")) return;
+    if (state.search && !$(".search-box").classList.contains("hidden") && !event.target.matches("input,textarea,select")) {
+      clearSearchField($("#globalSearch"));
     } else {
       closeGpuSelects();
     }
@@ -457,10 +507,10 @@ document.addEventListener("change", async (event) => {
     } finally {
       event.target.value = "";
     }
-  } else if (event.target.id === "gpuIdleMem") {
-    setGpuThreshold("mem", event.target.value);
-  } else if (event.target.id === "gpuIdleUtil") {
-    setGpuThreshold("util", event.target.value);
+  } else if (["gpuIdleMem", "gpuIdleUtil"].includes(event.target.id)) {
+    const kind = event.target.id === "gpuIdleMem" ? "mem" : "util";
+    if (!event.target.value) syncGpuThresholdFields(kind);
+    else setGpuThreshold(kind, event.target.value);
   } else if (event.target.id === "gpuWatchIndex") {
     event.target.value = state.gpu.watchIndex;
   } else if (event.target.id === "gpuAccountSelect") {

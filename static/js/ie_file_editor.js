@@ -123,6 +123,8 @@
       tab.surface?.dispose();
       tab.surface = null;
       tab.area = null;
+      tab.search = null;
+      tab.findComposing = false;
       const text = data?.text != null;
       const language = text ? daybookFileTypes.language(item.name, data.text.slice(0,220).split("\n",1)[0]) : null;
       panel.innerHTML = `
@@ -136,8 +138,12 @@
             ${text && !data.readOnly ? btn("save", "保存", "check", 'disabled title="Ctrl / Cmd + S"', "rf-button rf-primary") : ""}
           </div>
         </header>
-        <div class="rf-find" hidden><label>${icon("search")}<input type="search" placeholder="在文件中查找" aria-label="在文件中查找" /></label>
-          ${btn("next", "下一个", "chevron-right")}<span role="status"></span>${btn("hide-find", "", "x", 'aria-label="关闭查找"', "rf-icon-button")}</div>
+        <div class="rf-find" hidden>
+          <div class="rf-find-field" data-search-field>${icon("search")}<input type="search" placeholder="在文件中查找" aria-label="在文件中查找" autocomplete="off" spellcheck="false" />${searchClearButton()}</div>
+          <span role="status"></span>
+          ${btn("previous", "", "chevron-left", 'aria-label="上一个匹配项" title="上一个匹配项 (Shift + Enter)" disabled', "rf-icon-button")}
+          ${btn("next", "", "chevron-right", 'aria-label="下一个匹配项" title="下一个匹配项 (Enter)" disabled', "rf-icon-button")}
+          ${btn("hide-find", "", "x", 'aria-label="关闭查找" title="关闭查找"',"rf-icon-button")}</div>
         <div class="rf-doc-body ${tab.props ? "has-properties" : ""} ${item.kind !== "file" ? "properties-only" : ""}">
           <div class="rf-editor-surface">
             ${tab.loading ? '<div class="rf-empty" role="status"><span class="loading-indicator" aria-hidden="true"></span>正在读取文件…</div>' :
@@ -148,13 +154,16 @@
         </div>
         <div class="rf-doc-notice" role="status" hidden></div>
         <footer class="rf-doc-status"><span>${language ? `<span class="rf-language">${h(language.label)}</span>` : ""}${h(data?.encoding || label(item.kind))} ${data?.newline ? `· ${h(data.newline)}` : ""}</span><span class="rf-cursor"></span></footer>`;
-      panel.querySelector(".rf-find input").addEventListener("keydown", event => {
-        if (event.key === "Enter") {
-          event.preventDefault();
-          this.find(tab);
-        }
-      });
       if (text) {
+        const field = panel.querySelector(".rf-find input");
+        field.addEventListener("compositionstart", () => { tab.findComposing = true; });
+        field.addEventListener("compositionend", () => {
+          tab.findComposing = false;
+          this.find(tab);
+        });
+        field.addEventListener("input", event => {
+          if (!tab.findComposing && !event.isComposing && field.value !== tab.search?.needle) this.find(tab);
+        });
         const area = panel.querySelector("textarea");
         tab.area = area;
         area.value = tab.baseline;
@@ -163,8 +172,17 @@
         area.readOnly = Boolean(data.readOnly);
         area.setAttribute("aria-label", `${area.readOnly ? "预览" : "编辑"} ${item.name}`);
         const gutter = panel.querySelector(".rf-line-numbers");
-        tab.surface = new DaybookCodeSurface(area,language,() => this.drawGutter(tab,gutter));
+        tab.highlight = document.createElement("span");
+        tab.highlight.className = "rf-find-highlight";
+        tab.highlight.setAttribute("aria-hidden", "true");
+        tab.highlight.hidden = true;
+        area.before(tab.highlight);
+        tab.surface = new DaybookCodeSurface(area,language,() => {
+          this.drawGutter(tab,gutter);
+          this.positionMatch(tab);
+        });
         area.addEventListener("input", () => {
+          if (tab.search) this.resetFind(tab);
           tab.lineCount = area.value.split("\n").length;
           this.updateCursor(tab);
           this.updateSave(tab);
@@ -262,20 +280,68 @@
       }
     }
 
-    find(tab) {
-      const field = tab.panel.querySelector(".rf-find input");
+    resetFind(tab) {
+      tab.search = null;
+      tab.highlight.hidden = true;
+      tab.panel.querySelector(".rf-find [role='status']").textContent = "";
+      for (const button of tab.panel.querySelectorAll('[data-ed="next"],[data-ed="previous"]')) button.disabled = true;
+    }
+
+    positionMatch(tab) {
+      const box = tab.search?.box;
+      if (!box) return;
+      const {area, highlight} = tab;
+      highlight.style.transform = `translate(calc(var(--code-pad) + ${box.left - area.scrollLeft}px),${box.top - area.scrollTop}px)`;
+    }
+
+    find(tab, direction = 0) {
+      const { area, panel, highlight } = tab;
+      if (!area) return;
+      const field = panel.querySelector(".rf-find input");
       const needle = field.value;
-      if (!needle || !tab.area) return;
-      const text = tab.area.value;
-      const index = text.indexOf(needle, tab.area.selectionEnd);
-      const found = index >= 0 ? index : text.indexOf(needle);
-      tab.panel.querySelector(".rf-find [role='status']").textContent = found < 0 ? "无匹配" : "";
-      if (found >= 0) {
-        tab.area.focus({ preventScroll: true });
-        tab.area.setSelectionRange(found, found + needle.length);
-        tab.area.scrollTop = Math.max(0, (text.slice(0, found).split("\n").length - 3) * 22);
-        this.updateCursor(tab);
+      if (!needle) return this.resetFind(tab);
+      const text = area.value;
+      if (needle !== tab.search?.needle) {
+        this.resetFind(tab);
+        const hits = [];
+        for (let i = text.indexOf(needle); i >= 0; i = text.indexOf(needle, i + needle.length)) hits.push(i);
+        const start = hits.findIndex(offset => offset >= area.selectionStart);
+        tab.search = { needle, hits, index: start < 0 ? 0 : start };
+      } else if (direction && tab.search.hits.length) {
+        const total = tab.search.hits.length;
+        tab.search.index = (tab.search.index + direction + total) % total;
       }
+      const { hits, index } = tab.search;
+      panel.querySelector(".rf-find [role='status']").textContent = hits.length ? `${index+1} / ${hits.length}` : "无匹配";
+      for (const button of panel.querySelectorAll('[data-ed="next"],[data-ed="previous"]')) button.disabled = !hits.length;
+      if (!hits.length) return;
+
+      // Measure with the editor's own font and tab stops. Leave the editable
+      // selection untouched so a second Enter cannot replace the match.
+      const prefix = text.slice(0, hits[index]);
+      const measure = document.createElement("code");
+      measure.style.cssText = "position:absolute;visibility:hidden;inset:0 auto auto 0";
+      const match = document.createElement("span");
+      match.textContent = needle;
+      measure.append(prefix.slice(prefix.lastIndexOf("\n") + 1), match);
+      panel.querySelector(".rf-highlight").append(measure);
+      const style = getComputedStyle(area);
+      const offset = match.offsetLeft;
+      const left = parseFloat(style.paddingLeft) + offset;
+      const height = parseFloat(style.lineHeight);
+      const top = parseFloat(style.paddingTop) + (prefix.split("\n").length - 1) * height;
+      const width = Math.max(2, match.offsetWidth);
+      measure.remove();
+      tab.search.box = { left: offset, top };
+      Object.assign(highlight.style, { left: "0", top: "0", width: width+"px", height: height+"px" });
+      highlight.hidden = false;
+      if (top < area.scrollTop || top + height > area.scrollTop + area.clientHeight) {
+        area.scrollTop = Math.max(0, top - area.clientHeight / 3);
+      }
+      if (left < area.scrollLeft || left + width > area.scrollLeft + area.clientWidth) {
+        area.scrollLeft = Math.max(0, left - 24);
+      }
+      this.positionMatch(tab);
     }
 
     jump(tab, line) {
@@ -292,8 +358,15 @@
     toggleFind(tab, show) {
       const bar = tab.panel.querySelector(".rf-find");
       bar.hidden = !show;
-      if (show) bar.querySelector("input").focus();
-      else tab.area?.focus();
+      if (show) {
+        const field = bar.querySelector("input");
+        field.focus();
+        field.select();
+        this.find(tab);
+      } else {
+        this.resetFind(tab);
+        tab.area?.focus({preventScroll:true});
+      }
     }
 
     close(tab, refocus = true) {
@@ -334,7 +407,10 @@
       if (action === "more") this.explorer.openMenu(tab.item, target, false);
       if (action === "find") this.toggleFind(tab, true);
       if (action === "hide-find") this.toggleFind(tab, false);
-      if (action === "next") this.find(tab);
+      if (action === "next" || action === "previous") {
+        this.find(tab, action === "next" ? 1 : -1);
+        tab.panel.querySelector(".rf-find input").focus({ preventScroll: true });
+      }
     }
 
     keydown(event) {
@@ -348,7 +424,20 @@
         return;
       }
       const tab = this.tab;
-      if (event.isComposing || !tab?.area) return;
+      if (event.isComposing || event.keyCode === 229 || event.defaultPrevented || !tab?.area || tab.findComposing) return;
+      if (event.target.matches(".rf-find input")) {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          this.find(tab, event.shiftKey ? -1 : 1);
+          return;
+        }
+        if (event.key === "Escape" && !event.target.value) {
+          event.preventDefault();
+          event.stopPropagation();
+          this.toggleFind(tab, false);
+          return;
+        }
+      }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
         event.preventDefault();
         this.toggleFind(tab, true);

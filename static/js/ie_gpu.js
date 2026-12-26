@@ -143,7 +143,7 @@ async function loadGpuConfig() {
   state.gpu.config = await api("/api/gpu/config");
   initializeGpuSelection();
   renderNav();
-  renderContent();
+  renderGpuRefresh("gpu");
 }
 
 async function ensureGpuConfig() {
@@ -152,7 +152,7 @@ async function ensureGpuConfig() {
     await loadGpuConfig();
   } catch (error) {
     state.gpu.config = { configured: false, error: error.message, accounts: [], ports: [] };
-    renderContent();
+    renderGpuRefresh("gpu");
   }
 }
 
@@ -162,7 +162,8 @@ async function refreshGpuStatus() {
   const query=gpuStatusQuery();
   if(state.gpu.loading && state.gpu.pendingQuery===query) return;
   const requestId=++state.gpu.requestId;
-  state.gpu.pendingQuery=query; state.gpu.loading=true;state.gpu.error="";renderContent();
+  state.gpu.pendingQuery=query; state.gpu.loading=true; state.gpu.error="";
+  renderGpuRefresh("gpu");
   try {
     const payload=await api("/api/gpu/status"+query);
     if(requestId!==state.gpu.requestId || query!==gpuStatusQuery())return;
@@ -170,7 +171,12 @@ async function refreshGpuStatus() {
     notifyGpuIdle(payload,previous);
   } catch(error) {if(requestId===state.gpu.requestId)state.gpu.error=error.message;}
   finally {
-    if(requestId===state.gpu.requestId){state.gpu.loadedOnce=true;state.gpu.loading=false;renderNav();renderContent();resetGpuTimer();}
+    if (requestId === state.gpu.requestId) {
+      state.gpu.loadedOnce = true; state.gpu.loading = false;
+      renderNav();
+      renderGpuRefresh("gpu");
+      resetGpuTimer();
+    }
   }
 }
 
@@ -255,21 +261,20 @@ function syncGpuThresholdFields(kind) {
   const value = kind === "mem" ? state.gpu.idleMemGiB : state.gpu.idleUtil;
   const input = kind === "mem" ? $("#gpuIdleMem") : $("#gpuIdleUtil");
   if (input) input.value = value;
+  return input;
 }
 
-function setGpuThreshold(kind, value, renderNow = true) {
+function setGpuThreshold(kind, value) {
   const next = clampGpuValue(kind, value);
   if (kind === "mem") {
     state.gpu.idleMemGiB = Math.round(next * 2) / 2;
   } else {
     state.gpu.idleUtil = Math.round(next);
   }
-  syncGpuThresholdFields(kind);
+  const input = syncGpuThresholdFields(kind);
   state.gpu.lastIdleSignature = gpuIdleSignature();
   localStorage.setItem("thuIeGpuIdleSignature", state.gpu.lastIdleSignature);
-  if (!renderNow) return;
-  renderNav();
-  renderContent();
+  renderGpuRefresh("gpu", input);
 }
 
 function renderHostKeyApproval(server) {

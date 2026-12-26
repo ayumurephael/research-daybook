@@ -109,7 +109,7 @@
               ${button("refresh", "", "refresh", 'aria-label="刷新目录" title="刷新目录"', "rf-icon-button")}
             </div>
             <div class="rf-toolbar">
-              <label class="rf-filter">${icon("search")}<input id="ieFilesFilter" type="search" aria-label="筛选当前目录" placeholder="筛选当前目录" autocomplete="off" /></label>
+              <div class="rf-filter" data-search-field>${icon("search")}<input id="ieFilesFilter" type="search" aria-keyshortcuts="Control+K Meta+K" aria-label="筛选当前目录" placeholder="筛选当前目录" autocomplete="off" spellcheck="false" /><span class="rf-filter-count" aria-hidden="true"></span>${searchClearButton()}</div>
               <label class="rf-hidden"><input type="checkbox" data-rf-hidden ${this.hidden ? "checked" : ""}/>隐藏项</label>
               <div class="rf-create">
                 ${button("touch", "新建文件", "file")}
@@ -142,15 +142,31 @@
       this.root.addEventListener("change", event => this.handleChange(event));
       this.root.addEventListener("contextmenu", event => this.contextMenu(event));
       this.root.addEventListener("keydown", event => this.fileKeys(event));
-      this.filter.addEventListener("input", () => {
+      let composing = false;
+      const applyFilter = event => {
+        if (composing || event.isComposing || this.filter.value === this.query) return;
         this.query = this.filter.value;
         this.page = 0;
         this.drawList();
+        this.at(".rf-list").scrollTop = 0;
+      };
+      this.filter.addEventListener("input", applyFilter);
+      this.filter.addEventListener("compositionstart", () => { composing = true; });
+      this.filter.addEventListener("compositionend", event => { composing = false; applyFilter(event); });
+      this.filter.addEventListener("keydown", event => {
+        if (composing || event.isComposing || event.keyCode === 229 || event.defaultPrevented) return;
+        if (event.key !== "ArrowDown" && !(event.key === "Escape" && !this.filter.value)) return;
+        const row = this.at(".rf-table button.rf-name, .rf-table .rf-more button:enabled");
+        if (!row && event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        (row || this.at('[data-rf-action="refresh"]'))?.focus();
       });
       this.dialog.addEventListener("cancel", event => {
         if (this.dialogPending) event.preventDefault();
       });
       this.dialog.addEventListener("close", () => {
+        if (this.dialog.open || this.returnFocus === null) return;
         const next = this.returnFocus?.isConnected ? this.returnFocus : this.at('[data-rf-action="refresh"]');
         next?.focus({ preventScroll: true });
       });
@@ -461,7 +477,7 @@
 
     row(item, inTrash) {
       const itemKey = `data-rf-key="${attr(item.id || item.path)}"`;
-      const name = `<span class="rf-file-glyph is-${item.kind}">${daybookFileTypes.glyph(item.name,item.kind)}</span><span class="rf-file-text"><span>${h(item.name)}</span>${inTrash ? `<small title="${attr(item.path)}">${h(parent(item.path) || this.basePath())}</small>` : ""}</span>`;
+      const name = `<span class="rf-file-glyph is-${item.kind}">${daybookFileTypes.glyph(item.name,item.kind)}</span><span class="rf-file-text"><span>${markSearchText(item.name, this.query.trim())}</span>${inTrash ? `<small title="${attr(item.path)}">${markSearchText(parent(item.path) || this.basePath(), this.query.trim())}</small>` : ""}</span>`;
       const normal = item.kind === "file" || item.kind === "directory";
       return `<tr class="${!inTrash && item.path === this.selected ? "is-selected" : ""}">
         <td>${normal && !inTrash ? `<button type="button" class="rf-name" data-rf-action="item" ${itemKey} title="${attr(item.name)}">${name}</button>` :
@@ -485,11 +501,16 @@
       this.page = Math.min(this.page, pages - 1);
       const start = this.page * PAGE_SIZE;
       const busy = this.loading || (!this.options && !this.configError);
+      const hiddenCount = !inTrash && !this.hidden && ready ? this.data.items.filter(item => item.name.startsWith(".")).length : 0;
+      this.at(".rf-filter-count").textContent = this.query.trim() && ready && !busy && !problem ? `${items.length} 项` : "";
       list.setAttribute("aria-busy", String(Boolean(busy)));
       if (problem || busy || !items.length) {
         const title = problem ? "暂时无法读取文件" : busy ? "正在读取文件…" : this.query.trim() ? "没有匹配的项目" : inTrash ? "远程回收站为空" : "此处没有可见文件";
-        const description = problem || (busy ? (this.account ? "正在通过 SFTP 读取当前目录" : "") : this.query.trim() ? "试试其他文件名。" : inTrash ? "移到此处的文件和文件夹可以恢复到原位置。" : this.readOnly ? "共享区为只读。可以打开隐藏项查看。" : "可以打开隐藏项，或在此处新建文件夹和上传文件。");
-        list.innerHTML = `<div class="rf-empty">${busy ? '<span class="loading-indicator" aria-hidden="true"></span>' : `<span class="rf-empty-icon">${icon(problem ? "triangle-alert" : inTrash ? "trash" : this.query ? "search" : "folder")}</span>`}<strong>${title}</strong>${description ? `<p>${h(description)}</p>` : ""}${problem ? button("refresh", "重试", "refresh") : ""}</div>`;
+        const hint = this.data?.truncated ? "仅筛选了已加载的项目，请在文件夹中搜索。" :
+          hiddenCount ? "试试其他名称，或勾选「隐藏项」再查找。" : "试试其他名称。";
+        const description = problem || (busy ? (this.account ? "正在通过 SFTP 读取当前目录" : "") : this.query.trim() ? hint : inTrash ? "移到此处的文件和文件夹可以恢复到原位置。" : this.readOnly ? "共享区为只读。可以打开隐藏项查看。" : "可以打开隐藏项，或在此处新建文件夹和上传文件。");
+        const action = problem ? button("refresh", "重试", "refresh") : !busy && this.query.trim() ? button("clear-filter", "清除筛选", "") : "";
+        list.innerHTML = `<div class="rf-empty">${busy ? '<span class="loading-indicator" aria-hidden="true"></span>' : `<span class="rf-empty-icon">${icon(problem ? "triangle-alert" : inTrash ? "trash" : this.query ? "search" : "folder")}</span>`}<strong>${title}</strong>${description ? `<p>${h(description)}</p>` : ""}${action}</div>`;
       } else {
         const header = (key, label, className = "") => {
           const active = this.order.key === key;
@@ -497,8 +518,7 @@
         };
         list.innerHTML = `<table class="rf-table" aria-label="${inTrash ? "远程回收站项目" : "文件和文件夹"}"><thead><tr>${header("name", "名称")}${header("size", "大小", "rf-size")}${header("date", inTrash ? "移入时间" : "修改时间", "rf-date")}<th scope="col"><span class="sr-only">操作</span></th></tr></thead><tbody>${items.slice(start, start + PAGE_SIZE).map(item => this.row(item, inTrash)).join("")}</tbody></table>`;
       }
-      const hiddenCount = !inTrash && !this.hidden && ready ? this.data.items.filter(item => item.name.startsWith(".")).length : 0;
-      status.innerHTML = ready ? `<span>${items.length} 项${hiddenCount ? ` · ${hiddenCount} 个隐藏项` : ""}${this.data.truncated ? " · 此目录仅显示部分项目" : ""}</span>
+      status.innerHTML = ready ? `<span>${this.query.trim() ? "匹配 " : ""}${items.length} 项${hiddenCount ? ` · ${hiddenCount} 个隐藏项` : ""}${this.data.truncated ? " · 此目录仅显示部分项目" : ""}</span>
         ${inTrash ? '<span>回收站中的项目仍占用远程空间</span>' : ""}
         ${pages > 1 ? `<div class="rf-pages">${button("page", "", "chevron-left", `data-rf-key="-1" aria-label="上一页" ${this.page === 0 ? "disabled" : ""}`, "rf-icon-button")}<span>${this.page + 1} / ${pages}</span>${button("page", "", "chevron-right", `data-rf-key="1" aria-label="下一页" ${this.page + 1 === pages ? "disabled" : ""}`, "rf-icon-button")}</div>` : ""}` : "";
     }
@@ -613,6 +633,7 @@
         this.drawTree();
       }
       if (action === "terminal") this.terminal.toggle();
+      if (action === "clear-filter") clearSearchField(this.filter);
       if (action === "up") void this.navigate(this.mode === "trash" ? "" : parent(this.path));
       if (action === "expand") void this.toggleFolder(path);
       if (action === "trash-view") void this.navigate("", "trash");
@@ -1158,7 +1179,15 @@
       }
     },
     leave() { closeMenu(); explorer?.deletions.show(false); },
-    focusFilter() { explorer?.filter.focus(); },
+    focusFilter() {
+      if (!explorer?.root.isConnected || explorer.dialog.open || document.activeElement?.closest(".rf-terminal-host")) return;
+      const { editor, filter } = explorer;
+      if (editor.tab?.area) return editor.toggleFind(editor.tab, true);
+      if (filter.disabled) return toast("请先打开可用目录。");
+      editor.showDirectory();
+      filter.focus();
+      filter.select();
+    },
   };
 
   document.addEventListener("keydown", event => {

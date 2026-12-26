@@ -13,7 +13,7 @@ async function refreshGroupGpuStatus(force = false) {
   if (group.loading || group.switching) return;
   const request = group.request = new AbortController();
   group.loading = true; group.error = "";
-  if (state.view === "groupGpu") renderContent();
+  renderGpuRefresh("groupGpu");
   try {
     const [config, payload] = await Promise.all([api("/api/group-gpu/config", {signal:request.signal}), api(`/api/group-gpu/status${force ? "?force=1" : ""}`, {signal:request.signal})]);
     if (request.signal.aborted) return;
@@ -36,13 +36,8 @@ async function refreshGroupGpuStatus(force = false) {
     if (group.request !== request) return;
     group.loading = false; group.loadedOnce = true;
     if (state.view === "groupGpu") {
-      const field = document.activeElement?.id === "labSearch" ? document.activeElement : null;
-      renderNav(); renderContent();
-      if (field) {
-        const next = document.getElementById("labSearch");
-        next?.focus({preventScroll:true});
-        next?.setSelectionRange(field.selectionStart,field.selectionEnd);
-      }
+      renderNav();
+      renderGpuRefresh("groupGpu");
     }
     resetGroupGpuTimer();
   }
@@ -144,26 +139,36 @@ function groupCardBody(server, gpu) {
         '<p>共享任务可能同时使用这张卡。温度、功耗和进程可通过下方的任务内采样查看。</p>'}</div>`;
 }
 
-function groupBoard(server, c, hw, stale) {
+function groupBoard(server) {
   const group = state.groupGpu, cards = server?.gpus || [];
   const idle = cards.filter(g => !g.occupied).length;
   const counts = [["all","全部",cards.length],["idle","空闲",idle],["busy","使用中",cards.length-idle]];
+  return `<section class="ie-board lab-board${group.dense ? " is-dense" : ""}" aria-label="组内 GPU 状态">
+    ${cards.length ? `<div class="ie-board-tools"><div class="ie-status-tabs" role="group" aria-label="筛选组内 GPU">
+      ${counts.map(([value,name,count]) => `<button data-group-filter="${value}" aria-pressed="${group.filter === value}">${name}<span>${count}</span></button>`).join("")}</div>
+      <div class="ie-board-actions"><div class="ie-search" data-search-field>${icon("search")}<input id="labSearch" type="search" placeholder="GPU 编号、型号或用户" value="${escapeAttribute(group.search)}" aria-label="搜索组内 GPU" autocomplete="off" spellcheck="false">${searchClearButton()}</div>
+      <select id="labSort" aria-label="组内显卡排序">${[["index","GPU 编号"],["free","可用显存最多"],["memory","显存占用最多"],["utilization","计算负载最高"]].map(([key,name])=>`<option value="${key}" ${group.sort === key ? "selected" : ""}>${name}</option>`).join("")}</select>
+      <button class="ie-density" data-group-action="density" aria-pressed="${group.dense}">${icon("list")}紧凑</button></div></div>` : ""}
+    <div class="ie-nodes">${groupResults(server)}</div></section>`;
+}
+function groupResults(server = groupDeviceServers()[0]) {
+  const group = state.groupGpu, cards = server?.gpus || [];
+  const p = group.payload, c = p?.capacity || {}, hw = p?.hardware || group.config?.hardware || {};
+  const stale = Boolean(p?.stale || (p && !p.ok));
   const term = group.search.trim().toLowerCase();
+  const index = /^(?:gpu\s*)?(\d+)$/.exec(term)?.[1];
   const field = {free:"free_gb", memory:"used_gb", utilization:"utilization_gpu_pct"}[group.sort];
   const visible = cards.filter(g => (group.filter === "all" || (group.filter === "busy") === g.occupied)
-      && `${server.host} ${g.name || ""} GPU ${g.index} ${g.owners}`.toLowerCase().includes(term))
+      && (index != null ? Number(g.index) === Number(index) :
+        `${server.host} ${g.name || ""} GPU ${g.index} ${g.owners || ""}`.toLowerCase().includes(term)))
     .sort((a,b) => (field ? b[field] - a[field] : 0) || a.index - b.index);
   const model = [hw.model, hw.memory_per_gpu_gb ? `${hw.memory_per_gpu_gb} GB` : ""].filter(Boolean).join(" ");
   const host = server?.host || hw.node || "计算节点";
   const total = c.total ?? hw.gpu_count;
-  const filtered = group.search || group.filter !== "all";
-  return `<section class="ie-board lab-board${group.dense ? " is-dense" : ""}" aria-label="组内 GPU 状态">
-    ${cards.length ? `<div class="ie-board-tools"><div class="ie-status-tabs" role="group" aria-label="筛选组内 GPU">
-      ${counts.map(([value,name,count]) => `<button data-group-filter="${value}" aria-pressed="${group.filter === value}">${name}<span>${count}</span></button>`).join("")}</div>
-      <div class="ie-board-actions"><label class="ie-search">${icon("search")}<input id="labSearch" type="search" placeholder="GPU 编号、型号或用户" value="${escapeAttribute(group.search)}" aria-label="搜索组内 GPU"></label>
-      <select id="labSort" aria-label="组内显卡排序">${[["index","GPU 编号"],["free","可用显存最多"],["memory","显存占用最多"],["utilization","计算负载最高"]].map(([key,name])=>`<option value="${key}" ${group.sort === key ? "selected" : ""}>${name}</option>`).join("")}</select>
-      <button class="ie-density" data-group-action="density" aria-pressed="${group.dense}">${icon("list")}紧凑</button></div></div>` : ""}
-    <section class="ie-node" aria-label="${escapeAttribute(host)}">
+  const filtered = term || group.filter !== "all";
+  const feedback = term && cards.length ? gpuSearchFeedback(visible.length) : "";
+  if (cards.length && !visible.length) return feedback + gpuEmptyResults();
+  return feedback + `<section class="ie-node" aria-label="${escapeAttribute(host)}">
       <details class="ie-node-fold" data-node-key="group-lab" data-ui-key="group-lab" ${closedNodes.has("group-lab") ? "" : "open"}>
         <summary class="node-heading"><span class="node-mark">${icon("server")}</span>
           <span class="node-name"><strong>${escapeHtml(host)}</strong><span>${hw.partition ? `<code>${escapeHtml(hw.partition)}</code><i></i>` : ""}${escapeHtml(model || "组内计算节点")}${c.shared ? "<i></i>共享模式" : ""}</span></span>
@@ -171,11 +176,10 @@ function groupBoard(server, c, hw, stale) {
             ${filtered && cards.length ? visible.length + " / " : ""}${obsNumber(total)} 张 GPU</span><span class="node-chevron">${icon("chevron-down")}</span></summary>
         ${visible.length ? `<div class="unit-labels" aria-hidden="true"><span>设备</span><span>已用 / 总显存</span><span>GPU 负载</span><span>使用者</span><span></span></div>
           <div class="node-units">${visible.map(g => renderGpuUnit(server,g,false)).join("")}</div>` :
-          `<div class="unit-empty">${cards.length ? '没有符合条件的设备。<button class="text-button" data-group-action="reset">清除筛选</button>' :
-             group.loading ? "正在读取组内 GPU…" : c.total ? "此次调度响应仅提供整机卡数，未提供逐卡信息。" : "尚未取得设备信息，请检查连接入口。"}</div>`}
+          `<div class="unit-empty">${group.loading ? "正在读取组内 GPU…" : c.total ? "此次调度响应仅提供整机卡数，未提供逐卡信息。" : "尚未取得设备信息，请检查连接入口。"}</div>`}
       </details>
       ${server ? `<button class="node-info" ${deviceAttributes(server)} aria-label="组内主机详情" title="主机详情">${icon("settings")}</button>` : ""}
-    </section></section>`;
+    </section>`;
 }
 
 function groupUsage(p, stale) {
@@ -229,7 +233,7 @@ function renderGroupGpu() {
   if (group.config?.configured === false) {
     return '<section class="panel span-2 monitor-unconfigured"><h2>连接 Group GPU</h2><p>在本机配置 SSH 别名，并将它填入 .env.local 的 GROUP_GPU_SSH_HOST 后重启日程本。</p></section>';
   }
-  const p = group.payload, c = p?.capacity || {}, hw = p?.hardware || group.config?.hardware || {};
+  const p = group.payload, c = p?.capacity || {};
   const connection = p?.connection || group.config?.connection || {}, stale = Boolean(p?.stale || (p && !p.ok));
   const time = p?.fetched_at && (p.ok || p.stale) ? gpuFormatTime(p.fetched_at) : "";
   const label = group.switching ? "正在切换" : group.loading ? "正在同步" : stale ? (time ? `上次采样 ${formatDateTime(p.fetched_at)}` : "连接异常") : time ? `更新于 ${time}` : "等待连接";
@@ -252,7 +256,7 @@ function renderGroupGpu() {
     ${p?.validation_fixture || group.config?.validation_fixture ? '<p class="monitor-preview">示例数据</p>' : ""}
     ${messages.length ? `<div class="obs-warning" role="status">${messages.map(message => `<p>${escapeHtml(message)}</p>`).join("")}${!connection.unlocked ? '<button class="ghost-button" data-group-action="connection">解锁连接</button>' : ""}</div>` : ""}
     ${groupUsage(p,stale)}
-    ${groupBoard(server,c,hw,stale)}
+    ${groupBoard(server)}
     <section class="monitor-card"><header class="monitor-heading"><div class="monitor-title"><h2>我的任务</h2><span>${p?.queries?.jobs?.ok ? `${obsNumber(p.jobs?.count)} 项` : "—"}</span></div>
       <span class="monitor-meta">${c.shared ? "卡号为物理编号，多人可共享同一张卡" : c.waiting == null ? "" : `个人排队 ${obsNumber(c.waiting)}`}</span></header>${groupJobTable(p)}</section>
     ${groupSamples(p,stale)}
@@ -299,26 +303,22 @@ document.addEventListener("click", async event => {
   } else if (action === "density") {
     group.dense = !group.dense;
     localStorage.setItem("groupGpuDense", String(group.dense));
-  } else if (action === "reset") {
-    group.filter = "all"; group.search = "";
-  } else if (button.dataset.groupFilter) group.filter = button.dataset.groupFilter;
+  } else if (button.dataset.groupFilter) {
+    group.filter = button.dataset.groupFilter;
+    return updateGpuResults();
+  }
   renderContent();
 });
-document.addEventListener("input", event => {
-  const input = event.target;
-  if (input.id !== "labSearch" || event.isComposing) return;
+bindLiveSearch("labSearch", input => {
   state.groupGpu.search = input.value;
-  const start = input.selectionStart, end = input.selectionEnd;
-  renderContent();
-  const field = document.getElementById("labSearch");
-  field?.focus({preventScroll:true}); field?.setSelectionRange(start,end);
+  updateGpuResults();
 });
 document.addEventListener("change", (event) => {
   if (event.target.matches("[data-lab-entry]")) {
     window.ieFileWorkspace.changeEntry(event.target);
     return;
   }
-  if (event.target.id === "labSort") { state.groupGpu.sort = event.target.value; renderContent(); return; }
+  if (event.target.id === "labSort") { state.groupGpu.sort = event.target.value; updateGpuResults(); return; }
   if (event.target.id !== "groupGpuAuto") return;
   state.groupGpu.auto = event.target.checked; localStorage.setItem("groupGpuAutoRefresh", String(state.groupGpu.auto)); resetGroupGpuTimer();
 });
