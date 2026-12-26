@@ -22,9 +22,9 @@
     const activeDetail = active?.matches("summary") && content.contains(active) ? active.parentElement.dataset.uiKey : null;
     const activeScroll = content.contains(active) ? active.dataset.uiScroll : null;
     let gpuControl = null;
-    if (content.dataset.view === "gpu" && active?.matches("button") && content.contains(active)) {
+    if (["gpu","groupGpu"].includes(content.dataset.view) && active?.matches("button") && content.contains(active)) {
       const card = active.closest(".ie-gpu-unit");
-      const key = ["unitSort","gpuFilter","monitorHost"].find(name => active.dataset[name] != null);
+      const key = ["unitSort","gpuFilter","monitorHost","groupFilter","groupAction","groupJob"].find(name => active.dataset[name] != null);
       if (active.id || key) gpuControl = { id:active.id, key, value:active.dataset[key], card:card?.dataset.uiKey };
     }
     return { details, scroll, activeDetail, activeScroll, gpuControl };

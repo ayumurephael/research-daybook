@@ -81,7 +81,13 @@ class ToolMixin:
             return self._create_task('gpu_idle', config)
         if tool == 'get_group_gpu_status':
             payload = self.toolbox.group_status()
-            return {key: payload.get(key) for key in ('ok', 'fetched_at', 'hardware', 'capacity', 'jobs', 'disk', 'metadata', 'warnings', 'error', 'stale')}
+            result = {key: payload.get(key) for key in ('ok', 'fetched_at', 'hardware', 'capacity', 'jobs', 'disk', 'metadata', 'warnings', 'error', 'stale')}
+            # The local monitor can display members' names. The model only needs device readings.
+            capacity = result.get('capacity') or {}
+            if 'cards' in capacity:
+                cards = [{key: value for key, value in card.items() if key != 'owners'} for card in capacity['cards']]
+                result['capacity'] = {**capacity, 'cards': cards}
+            return result
         if tool == 'list_agent_tasks':
             return self.list_tasks(limit=100)
         if tool == 'set_agent_task_status':

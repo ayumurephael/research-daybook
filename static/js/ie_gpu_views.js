@@ -35,7 +35,7 @@ function nodeKey(server) {
   return JSON.stringify([state.gpu.account, String(server.port)]);
 }
 function deviceKey(server, gpu) {
-  return JSON.stringify([state.gpu.account, String(server.port), gpu.uuid || `index-${gpu.index}`]);
+  return JSON.stringify([server.group ? "group" : state.gpu.account, String(server.port), gpu.uuid || `index-${gpu.index}`]);
 }
 function modelName(value) {
   return String(value || "型号未知").replace(/^NVIDIA\s+/i, "");
@@ -96,12 +96,11 @@ function previewPrograms(gpu, term) {
   return `<span class="unit-program-name" title="${escapeAttribute(namesLabel)}">${escapeHtml(namesLabel)}</span>
     ${owners.length ? `<span class="unit-owner" title="${escapeAttribute(ownerLabel)}">${escapeHtml(ownerLabel)}</span>` : ""}`;
 }
-function cardProcessTable(gpu, key) {
+function cardProcessTable(gpu, key, term = state.gpu.search.trim().toLowerCase()) {
   const rows = programsOn(gpu);
   if (!rows) return '<p class="unit-empty">此次采样未能读取这张卡的进程。</p>';
   if (!rows.length) return '<p class="unit-empty">这张卡当前没有计算进程。</p>';
   const order = processOrder(key);
-  const term = state.gpu.search.trim().toLowerCase();
   const headers = processColumns.map(([field,label]) => {
     const sorted = order.field === field;
     return `<th scope="col"${sorted ? ` aria-sort="${order.descending ? "descending" : "ascending"}"` : ""}>
@@ -124,25 +123,29 @@ function deviceAttributes(server, gpu) {
   return `data-monitor-host="${escapeAttribute(server.port)}"${gpu ? ` data-monitor-device="${escapeAttribute(gpu.index)}"` : ""} aria-haspopup="dialog"`;
 }
 function cardBody(server, gpu, key) {
+  if (gpu.lab) return groupCardBody(server, gpu, key);
   return `<div class="unit-detail-head"><h4>GPU ${escapeHtml(gpu.index)} 的进程</h4><button type="button" class="unit-spec" ${deviceAttributes(server,gpu)}>${icon("settings")}设备参数</button></div>
-    ${cardProcessTable(gpu,key)}`;
+    ${cardProcessTable(gpu,key,server.group ? "" : undefined)}`;
 }
 function renderGpuUnit(server, gpu, mixedModel) {
-  const key = deviceKey(server,gpu), open = openDevices.has(key), status = gpuStatus(gpu);
+  const key = deviceKey(server,gpu), open = openDevices.has(key), status = gpu.lab ? (gpu.occupied ? "busy" : "idle") : gpuStatus(gpu);
   const programs = programsOn(gpu);
-  const used = gpu.memory_used_mib, free = gpu.memory_free_mib, total = gpu.memory_total_mib;
+  const used = gpu.lab ? gpu.used_gb : gpu.memory_used_mib, free = gpu.lab ? gpu.free_gb : gpu.memory_free_mib,
+    total = gpu.lab ? gpu.total_gb : gpu.memory_total_mib;
+  const unit = gpu.lab ? "GB" : "GiB";
+  const memory = (value, suffix = true) => obsNumber(value == null ? null : value / (gpu.lab ? 1 : 1024), 1, suffix ? " " + unit : "");
   const pct = total > 0 && used != null ? Math.min(100, Math.max(0, used / total * 100)) : null;
   const freePct = total > 0 && free != null ? Math.min(100 - (pct ?? 0), Math.max(0, free / total * 100)) : null;
   const load = gpu.utilization_gpu_pct;
   return `<details class="ie-gpu-unit" data-ui-key="${escapeAttribute(key)}" data-unit-port="${escapeAttribute(server.port)}" data-unit-index="${escapeAttribute(gpu.index)}" ${open ? "open" : ""}>
-    <summary class="unit-summary" title="展开或收起 GPU ${escapeAttribute(gpu.index)} 的进程">
-      <span class="unit-identity"><strong>GPU ${escapeHtml(gpu.index)}</strong><span class="unit-state ${status}"><i></i>${gpuStatusText(status)}</span>${mixedModel ? `<small>${escapeHtml(modelName(gpu.name))}</small>` : ""}</span>
-      <span class="unit-memory" title="${escapeAttribute(`红色：已用 ${gpuGib(used)} / 总计 ${gpuGib(total)}；绿色：可用 ${gpuGib(free)}；底色：保留或未知`)}"><span class="unit-reading"><span class="unit-mobile-label">已用显存 </span><b>${used == null ? "—" : obsNumber(used / 1024,1)}</b><small> / ${total == null ? "—" : obsNumber(total / 1024,1)} GiB</small></span>
+    <summary class="unit-summary" title="展开或收起 GPU ${escapeAttribute(gpu.index)} 的详情">
+      <span class="unit-identity"><strong>GPU ${escapeHtml(gpu.index)}</strong><span class="unit-state ${status}"><i></i>${gpu.lab && gpu.occupied ? "使用中" : gpuStatusText(status)}</span>${mixedModel ? `<small>${escapeHtml(modelName(gpu.name))}</small>` : ""}</span>
+      <span class="unit-memory" title="${escapeAttribute(`红色已用 ${memory(used)} / 总计 ${memory(total)}，绿色可用 ${memory(free)}，底色为保留或未知`)}"><span class="unit-reading"><span class="unit-mobile-label">已用显存 </span><b>${memory(used,false)}</b><small> / ${memory(total)}</small></span>
         <span class="unit-meter${pct == null || freePct == null ? " unavailable" : ""}" aria-hidden="true"><i class="unit-meter-used" style="width:${pct ?? 0}%"></i><i class="unit-meter-free" style="width:${freePct ?? 0}%"></i></span>
-        <small class="unit-memory-free">可用 ${gpuGib(free)}</small></span>
+        <small class="unit-memory-free">可用 ${memory(free)}</small></span>
       <span class="unit-compute"><span class="unit-mobile-label">负载 </span>${obsNumber(load,0,"%")}</span>
-      <span class="unit-programs">${previewPrograms(gpu,state.gpu.search.trim().toLowerCase())}</span>
-      <span class="unit-open"><span>${programs ? `${programs.length} 个进程` : "查看"}</span>${icon("chevron-down")}</span>
+      <span class="unit-programs">${gpu.lab ? `<span class="unit-owner">${escapeHtml(gpu.owners || "—")}</span>` : previewPrograms(gpu,server.group ? "" : state.gpu.search.trim().toLowerCase())}</span>
+      <span class="unit-open"><span>${gpu.lab ? "详情" : programs ? `${programs.length} 个进程` : "查看"}</span>${icon("chevron-down")}</span>
     </summary><div class="unit-detail">${open ? cardBody(server,gpu,key) : ""}</div></details>`;
 }
 function renderNode(server) {
@@ -256,22 +259,27 @@ function deviceDetail(server, gpu) {
     ["计算模式","compute_mode"],["持久模式","persistence_mode"],["VBIOS","vbios"],["设备序列号","serial"],["PCI 总线","pci_bus"]];
   const facts = [["总显存", gpuGib(gpu.memory_total_mib)], ["已用显存", gpuGib(gpu.memory_used_mib)], ["显存利用率", obsNumber(gpu.utilization_memory_pct, 0, "%")],
     ["温度", obsNumber(gpu.temperature_c, 0, " °C")], ["功耗 / 上限", `${gpuWatts(gpu.power_draw_w)} / ${gpuWatts(gpu.power_limit_w)}`], ["P-State", gpu.pstate], ["驱动", gpu.driver_version],
-    ...fields.map(([label, key, unit]) => [label, t[key] == null ? null : `${t[key]}${unit || ""}`]), ["时钟限制", t.clock_limits?.join(" · ")]];
+    ...fields.filter(([,key]) => !server.group || t[key] != null).map(([label, key, unit]) => [label, t[key] == null ? null : `${t[key]}${unit || ""}`]), ["时钟限制", t.clock_limits?.join(" · ")]];
   return `<div class="device-detail-summary"><div><span>可用显存</span><strong>${deviceFree(gpu)}</strong></div><div><span>GPU 负载</span><strong>${obsNumber(gpu.utilization_gpu_pct,0,"%")}</strong></div><span class="unit-state ${gpuStatus(gpu)}"><i></i>${gpuStatusText(gpuStatus(gpu))}</span></div>
     <h3>设备参数</h3>${gpu.uuid ? `<button class="device-uuid" data-obs-copy="${escapeAttribute(gpu.uuid)}" title="复制 UUID"><code>${escapeHtml(gpu.uuid)}</code>${icon("copy")}</button>` : ""}${gpuFacts(facts)}`;
 }
+function monitorServer(port) {
+  return state.view === "groupGpu" ? groupDeviceServers().find(s => s.port === port) :
+    state.gpu.payload?.servers?.find(s => String(s.port) === port);
+}
 function openMonitorDetail(trigger) {
-  const server = state.gpu.payload?.servers?.find(s => String(s.port) === trigger.dataset.monitorHost);
+  const server = monitorServer(trigger.dataset.monitorHost);
   if (!server) return;
   const gpu = server.gpus?.find(g => String(g.index) === trigger.dataset.monitorDevice);
   if (trigger.hasAttribute("data-monitor-device") && !gpu) return;
   const dialog = document.createElement("dialog");
   dialog.className = "monitor-dialog"; dialog.id = "monitorDetail"; dialog.setAttribute("aria-labelledby","monitorDetailTitle");
   const host = server.host || server.configured?.configured_host || `SSH ${server.port}`;
-  const stamp = server.queried_at || state.gpu.payload.fetched_at;
-  dialog.innerHTML = `<header><div><p>${escapeHtml(host)} · SSH ${escapeHtml(server.port)} · ${escapeHtml(gpuFormatTime(stamp))}</p>
+  const stamp = server.queried_at || state.gpu.payload?.fetched_at;
+  const source = server.group ? (server.job ? `任务 ${server.job}` : "组内调度") : `SSH ${server.port}`;
+  dialog.innerHTML = `<header><div><p>${escapeHtml(host)} · ${escapeHtml(source)} · ${escapeHtml(server.stale ? formatDateTime(stamp) : gpuFormatTime(stamp))}</p>
     <h2 id="monitorDetailTitle">${gpu ? `GPU ${escapeHtml(gpu.index)} · ${escapeHtml(modelName(gpu.name))}` : "主机详情"}</h2></div>
-    <button class="icon-button" autofocus aria-label="关闭详情">${icon("x")}</button></header><div class="monitor-dialog-body">${gpu ? deviceDetail(server,gpu) : hostDetail(server)}</div>`;
+    <button class="icon-button" autofocus aria-label="关闭详情">${icon("x")}</button></header><div class="monitor-dialog-body">${gpu ? deviceDetail(server,gpu) : server.group ? groupHostDetail(server) : hostDetail(server)}</div>`;
   document.body.append(dialog);
   dialog.querySelector("header button").onclick = () => dialog.close();
   dialog.addEventListener("click", event => { if (event.target === dialog) {
@@ -280,7 +288,7 @@ function openMonitorDetail(trigger) {
   } });
   dialog.addEventListener("close", () => {
     dialog.remove();
-    if (state.view !== "gpu") return;
+    if (state.view !== (server.group ? "groupGpu" : "gpu")) return;
     if (trigger.isConnected) trigger.focus({ preventScroll: true });
     else [...document.querySelectorAll("[data-monitor-host]")].find(b => b.dataset.monitorHost === trigger.dataset.monitorHost && b.dataset.monitorDevice === trigger.dataset.monitorDevice)?.focus({preventScroll:true});
   }, { once: true });
@@ -288,7 +296,7 @@ function openMonitorDetail(trigger) {
 }
 
 function findCard(details) {
-  const server = state.gpu.payload?.servers?.find(s => s.ok && String(s.port) === details.dataset.unitPort);
+  const server = monitorServer(details.dataset.unitPort);
   const gpu = server?.gpus?.find(g => String(g.index) === details.dataset.unitIndex);
   return gpu && deviceKey(server,gpu) === details.dataset.uiKey ? {server,gpu} : null;
 }

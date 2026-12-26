@@ -5,6 +5,7 @@
   const formatTime = new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium", timeStyle: "medium" });
   const date = value => value == null ? "—" : formatTime.format(new Date(value * 1000));
   const readOnly = {
+    shared: "共享区为只读，可查找文字或下载文件。",
     binary: "此文件无法以 UTF-8 文本打开。你可以下载并使用对应的工具查看。",
     large: "该文件超过 1 MiB。以下为前 192 KiB，可下载完整文件。",
     mixed: "文件包含混合换行符，以只读方式展示，避免保存时更改原格式。",
@@ -49,7 +50,7 @@
         panel.setAttribute("role", "tabpanel");
         panel.setAttribute("aria-label", item.name);
         this.panels.append(panel);
-        tab = { key, scope: this.scope, account: this.explorer.account, port: this.explorer.port,
+        tab = { key, scope: this.scope, username: this.explorer.username, account: this.explorer.account, port: this.explorer.port,
           root: this.explorer.basePath(), item, panel, focusOnLoad: !properties, props: properties || item.kind !== "file" };
         this.tabs.set(key, tab);
         if (item.kind === "file") void this.load(tab);
@@ -160,7 +161,7 @@
         area.setSelectionRange(0,0);
         tab.lineCount = area.value.split("\n").length;
         area.readOnly = Boolean(data.readOnly);
-        area.setAttribute("aria-label", `编辑 ${item.name}`);
+        area.setAttribute("aria-label", `${area.readOnly ? "预览" : "编辑"} ${item.name}`);
         const gutter = panel.querySelector(".rf-line-numbers");
         tab.surface = new DaybookCodeSurface(area,language,() => this.drawGutter(tab,gutter));
         area.addEventListener("input", () => {
@@ -188,7 +189,7 @@
       panel.querySelector(".rf-doc-body").classList.toggle("has-properties", tab.props);
       panel.querySelector('[data-ed="properties"]')?.setAttribute("aria-pressed", String(tab.props));
       const properties = [
-        ["名称", item.name], ["类型", label(item.kind)], ["账号 / 入口", `${tab.account} · ${tab.port}`],
+        ["名称", item.name], ["类型", label(item.kind)], ["账号 / 入口", `${tab.username} · ${tab.port}`],
         ["路径", docPath(tab.root, item.path)], ["大小", item.kind !== "directory" && item.size != null ? item.size.toLocaleString("en-US") + " B" : "—"],
         ["修改时间", date(item.modified)], ["访问时间", date(item.accessed)], ["所有者 UID", item.uid ?? "—"],
         ["所属组 GID", item.gid ?? "—"], ["权限", item.permissions ? `${item.permissions} · ${item.mode}` : "—"],

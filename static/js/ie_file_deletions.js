@@ -25,7 +25,7 @@
 
     scope() {
       const app = this.explorer;
-      return app.remoteRoot ? JSON.stringify([app.account, app.port, app.remoteRoot]) : "";
+      return app.remoteRoot && !app.readOnly ? JSON.stringify([app.account, app.port, app.remoteRoot]) : "";
     }
 
     sync() {

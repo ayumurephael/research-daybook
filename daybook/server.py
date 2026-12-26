@@ -100,11 +100,11 @@ from daybook.monitors.ie_delete_jobs import DirectoryDeleteJobs
 
 
 GPU_MONITOR = GpuMonitor()
-IE_FILES = ie_files.FileWorkspace(GPU_MONITOR)
+GROUP_GPU_MONITOR = GroupGpuMonitor()
+IE_FILES = ie_files.FileWorkspace(GPU_MONITOR, GROUP_GPU_MONITOR)
 IE_TERMINALS = TerminalSessions(IE_FILES)
 IE_FILE_ACTIVITY = ie_files.FileActivity(DATA_DIR / "ie-files-activity.sqlite3")
 IE_DELETE_JOBS = DirectoryDeleteJobs()
-GROUP_GPU_MONITOR = GroupGpuMonitor()
 
 
 def now_iso() -> str:
@@ -329,6 +329,7 @@ class DaybookHandler(BaseHTTPRequestHandler):
             if action == "download":
                 self.stream_ie_file(files, relative)
             elif action == "trash":
+                files.require_writable()
                 self.send_json(files.trash())
             elif action == "list":
                 self.send_json(files.list(relative))
@@ -374,6 +375,7 @@ class DaybookHandler(BaseHTTPRequestHandler):
                 raise ie_files.FileWorkspaceError("请先确认当前账号目录并重新打开项目。")
             deadline = time.monotonic() + ie_files.SINGLE_DELETE_SECONDS if event == "delete" and payload.get("kind") == "file" else None
             with IE_FILES.connect(account, port, payload.get("root"), deadline=deadline) as files:
+                files.require_writable()
                 with IE_FILES.changing(files.root, event, payload):
                     result = files.save(payload.get("path"), payload.get("version"), payload.get("text")) if action == "save" else files.change(payload, deadline=deadline)
             item = result["item"] if event == "save" else result
@@ -405,6 +407,7 @@ class DaybookHandler(BaseHTTPRequestHandler):
         if not query.get("root", [""])[0]:
             raise ie_files.FileWorkspaceError("请先选择上传的存储位置。")
         with IE_FILES.connect(account, port, query.get("root", [""])[0]) as files:
+            files.require_writable()
             with IE_FILES.changing(files.root, "upload", {"path": path, "name": name}):
                 result = files.upload(path, name, length, self.rfile)
             IE_FILE_ACTIVITY.record(account, int(port), files.root, result, "upload")
@@ -504,7 +507,10 @@ class DaybookHandler(BaseHTTPRequestHandler):
                 self.post_ie_files(path.removeprefix("/api/ie-files/"))
                 return
             payload = read_body(self)
-            if path == "/api/group-gpu/connect":
+            if path == "/api/group-gpu/entry":
+                self.file_workspace_request()
+                self.send_json(GROUP_GPU_MONITOR.select_entry(payload.get("alias")))
+            elif path == "/api/group-gpu/connect":
                 secret = payload.pop("passphrase", "")
                 try:
                     self.send_json(GROUP_GPU_MONITOR.unlock(secret, bool(payload.get("remember", True))))

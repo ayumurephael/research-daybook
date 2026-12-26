@@ -1,4 +1,4 @@
-/* THU IE GPU file explorer. Credentials and SFTP handles stay on the local server. */
+/* Remote GPU file explorer. Credentials and SFTP handles stay on the local server. */
 (() => {
   const API = "/api/ie-files";
   const PAGE_SIZE = 80;
@@ -78,7 +78,7 @@
       this.targetVersion = 0;
       this.root = document.createElement("section");
       this.root.className = "rf-shell span-2";
-      this.root.setAttribute("aria-label", "THU IE GPU 文件管理");
+      this.root.setAttribute("aria-label", "远程文件管理");
       this.root.innerHTML = `
         <div class="rf-commandbar"><button type="button" class="rf-open-nav" aria-haspopup="dialog" aria-expanded="false" title="切换日程本栏目">${icon("list")}<span>栏目</span></button><div class="rf-connection"></div></div>
         <div class="rf-storage">
@@ -163,21 +163,24 @@
       return `${API}/${action}?${new URLSearchParams({ account: this.account, port: this.port, root: this.remoteRoot, ...params })}`;
     }
 
+    get readOnly() {
+      return Boolean(this.locations.find(item => item.path === this.remoteRoot)?.readOnly);
+    }
+
+    get username() {
+      return this.targets?.accounts?.find(item => item.id === this.account)?.username || "";
+    }
+
     async readConfig() {
       this.configError = "";
-      this.at(".rf-connection").innerHTML = '<span class="rf-connection-id">THU IE GPU</span><span class="rf-badge" role="status">读取连接配置…</span>';
+      this.at(".rf-connection").innerHTML = '<span class="rf-connection-id">远程文件</span><span class="rf-badge" role="status">读取连接配置…</span>';
       this.draw();
       try {
         this.options = await api(`${API}/config`);
-        const saved = monitorSelection || {
-          account: localStorage.getItem("ieFilesAccount"),
-          port: localStorage.getItem("ieFilesPort"),
-        };
+        const choice = monitorSelection || { cluster: localStorage.getItem("remoteFilesCluster") ||
+          (this.options.accounts?.length || !this.options.group?.accounts?.length ? "ie" : "group") };
         monitorSelection = null;
-        this.account = this.options.accounts.find(item => item.id === saved.account)?.id || this.options.accounts[0].id;
-        this.port = String(this.options.ports.find(item => String(item.port) === String(saved.port))?.port || this.options.ports[0].port);
-        this.drawConnection();
-        await this.readRoots();
+        this.selectCluster(choice);
       } catch (error) {
         this.configError = error.message;
         this.draw();
@@ -185,17 +188,50 @@
       }
     }
 
+    selectCluster(choice) {
+      this.cluster = choice.cluster === "group" ? "group" : "ie";
+      this.targets = this.cluster === "group" ? this.options.group : this.options;
+      const accounts = this.targets?.accounts || [], ports = this.targets?.ports || [];
+      const account = choice.account || localStorage.getItem("ieFilesAccount");
+      const port = choice.port || localStorage.getItem("ieFilesPort");
+      this.account = (accounts.find(item => item.id === account) || accounts[0])?.id || "";
+      this.port = String((ports.find(item => String(item.port) === String(port)) || ports[0])?.port || "");
+      localStorage.setItem("remoteFilesCluster", this.cluster);
+      this.configError = this.targets?.error || (!this.account || !this.port ? "请检查该集群的连接配置。" : "");
+      this.drawConnection();
+      if (this.configError) {
+        this.clearLocation();
+        this.locations = [];
+        this.loading = false;
+        this.draw();
+        return;
+      }
+      if (this.cluster === "ie") {
+        localStorage.setItem("ieFilesAccount", this.account);
+        localStorage.setItem("ieFilesPort", this.port);
+      }
+      void this.readRoots();
+    }
+
     drawConnection() {
       const option = (value, label, selected) =>
         `<option value="${attr(value)}"${String(value) === selected ? " selected" : ""}>${h(label)}</option>`;
+      const group = this.cluster === "group";
+      const targets = this.configError ? "" : group ?
+        `<span class="rf-group-target">${icon("user")}${h(this.username)}</span>${groupEntrySelect(this.targets,this.targets.ports[0].host)}` :
+        `<div class="rf-targets">
+          <label><span>账号</span><select data-rf-target="account" aria-label="SSH 账号">${this.targets.accounts.map(a => option(a.id, a.username, this.account)).join("")}</select></label>
+          <label><span>SSH 入口</span><select data-rf-target="port" aria-label="SSH 入口">${this.targets.ports.map(p => option(p.port, p.host ? `${p.host} · ${p.port}` : p.port, this.port)).join("")}</select></label>
+        </div>`;
       this.at(".rf-connection").innerHTML = `
-        <span class="rf-connection-id">${icon("server")}<span>THU IE GPU</span></span>
-        <div class="rf-targets">
-          <label><span>账号</span><select data-rf-target="account" aria-label="SSH 账号">${this.options.accounts.map(a => option(a.id, a.username, this.account)).join("")}</select></label>
-          <label><span>SSH 入口</span><select data-rf-target="port" aria-label="SSH 入口">${this.options.ports.map(p => option(p.port, p.host ? `${p.host} · ${p.port}` : p.port, this.port)).join("")}</select></label>
+        <div class="rf-clusters" role="group" aria-label="选择 GPU 集群">
+          ${[["ie","THU IE GPU"], ["group","Group GPU"]].map(([id,label]) =>
+            `<button type="button" data-rf-action="cluster" data-rf-key="${id}" aria-pressed="${this.cluster === id}">${label}</button>`).join("")}
         </div>
+        ${targets}
         <span class="rf-badge" role="status"></span>
-        ${button("terminal", "终端", "code", 'aria-pressed="false" title="打开远程 SSH 终端"')}`;
+        ${group ? button("connection", "连接设置", "settings") : ""}
+        ${button("terminal", group ? "登录终端" : "终端", "code", 'aria-pressed="false" title="打开远程 SSH 登录终端"')}`;
     }
 
     basePath() {
@@ -207,12 +243,12 @@
     drawRoots() {
       const strip = this.at(".rf-roots");
       const focused = strip.contains(document.activeElement) ? document.activeElement.dataset.rfPath : "";
-      strip.innerHTML = this.locations.map(({ path, label, available, reason }) => `
+      strip.innerHTML = this.locations.map(({ path, label, available, reason, readOnly }) => `
         <button type="button" class="rf-root" data-rf-action="root" data-rf-path="${attr(path)}"
           ${["主目录", "数据盘"].includes(label) ? "data-standard" : ""}
           aria-pressed="${this.remoteRoot === path}" title="${attr([path, reason].filter(Boolean).join(" · "))}"
           ${!available || this.writing ? "disabled" : ""}>
-          ${icon(label === "主目录" ? "home" : "drive")}<b>${h(label)}</b><code>${h(path)}</code>
+          ${icon(label === "主目录" ? "home" : "drive")}<b>${h(label)}${readOnly ? " · 只读" : ""}</b><code>${h(path)}</code>
           ${available ? "" : `<small>${h(reason)}</small>`}
         </button>`).join("");
       if (!this.locations.length) strip.textContent = this.loading ? "正在检测目录…" : "尚未选择目录";
@@ -382,7 +418,7 @@
         ${visible.length > 120 ? button("open", `查看其余 ${visible.length - 120} 项`, "", attribute, "rf-tree-more") : ""}`;
       };
       tree.innerHTML = this.remoteRoot ? item("", this.remoteRoot.split("/").at(-1), 0) : "";
-      this.at(".rf-tree-footer").innerHTML = button("trash-view", "远程回收站", "trash",
+      this.at(".rf-tree-footer").innerHTML = this.readOnly ? "" : button("trash-view", "远程回收站", "trash",
         `${this.mode === "trash" ? 'aria-current="location"' : ""} ${!this.remoteRoot ? "disabled" : ""}`, "rf-tree-item");
       tree.scrollTop = scroll;
       if (focused) [...tree.querySelectorAll("button")].find(el =>
@@ -452,7 +488,7 @@
       list.setAttribute("aria-busy", String(Boolean(busy)));
       if (problem || busy || !items.length) {
         const title = problem ? "暂时无法读取文件" : busy ? "正在读取文件…" : this.query.trim() ? "没有匹配的项目" : inTrash ? "远程回收站为空" : "此处没有可见文件";
-        const description = problem || (busy ? (this.account ? "正在通过 SFTP 读取当前目录" : "") : this.query.trim() ? "试试其他文件名。" : inTrash ? "移到此处的文件和文件夹可以恢复到原位置。" : "可以打开隐藏项，或在此处新建文件夹和上传文件。");
+        const description = problem || (busy ? (this.account ? "正在通过 SFTP 读取当前目录" : "") : this.query.trim() ? "试试其他文件名。" : inTrash ? "移到此处的文件和文件夹可以恢复到原位置。" : this.readOnly ? "共享区为只读。可以打开隐藏项查看。" : "可以打开隐藏项，或在此处新建文件夹和上传文件。");
         list.innerHTML = `<div class="rf-empty">${busy ? '<span class="loading-indicator" aria-hidden="true"></span>' : `<span class="rf-empty-icon">${icon(problem ? "triangle-alert" : inTrash ? "trash" : this.query ? "search" : "folder")}</span>`}<strong>${title}</strong>${description ? `<p>${h(description)}</p>` : ""}${problem ? button("refresh", "重试", "refresh") : ""}</div>`;
       } else {
         const header = (key, label, className = "") => {
@@ -474,14 +510,19 @@
       this.drawList();
       const badge = this.at(".rf-badge");
       if (this.options) {
-        badge.textContent = this.loading ? "正在连接" : this.error ? "目录读取失败" : this.data ? "已连接" : "等待连接";
-        badge.dataset.state = this.error ? "error" : this.data ? "ready" : "waiting";
+        badge.textContent = this.configError ? "配置不可用" : this.loading ? "正在连接" : this.error ? "目录读取失败" : this.data ? "已连接" : "等待连接";
+        badge.dataset.state = this.configError || this.error ? "error" : this.data ? "ready" : "waiting";
       }
       this.filter.disabled = !this.data;
       const terminal = this.at('[data-rf-action="terminal"]');
-      if (terminal) terminal.disabled = !this.remoteRoot;
+      if (terminal) {
+        terminal.disabled = !this.remoteRoot || this.readOnly;
+        terminal.hidden = this.readOnly;
+      }
+      for (const el of this.root.querySelectorAll('[data-rf-action="tree-touch"], [data-rf-action="tree-mkdir"]')) el.hidden = this.readOnly;
+      for (const el of this.root.querySelectorAll(".rf-clusters button")) el.disabled = Boolean(this.writing);
       this.at(".rf-hidden").hidden = this.mode === "trash";
-      this.at(".rf-create").hidden = this.mode === "trash";
+      this.at(".rf-create").hidden = this.mode === "trash" || this.readOnly;
       for (const element of this.root.querySelectorAll(".rf-create button, .rf-tree-tools button, .rf-targets select")) {
         element.disabled = Boolean(this.writing || (element.tagName === "BUTTON" && !this.data));
       }
@@ -549,6 +590,12 @@
       const { rfAction: action, rfPath: path, rfKey: key } = target.dataset;
       const item = key && this.data?.items.find(row => (row.id || row.path) === key);
       if (action !== "menu") closeMenu();
+      if (action === "cluster" && key !== this.cluster && !this.writing) {
+        this.confirmSwitch(() => this.selectCluster({cluster: key}));
+      }
+      if (action === "connection") openGroupConnection(() => {
+        if (this.cluster === "group" && !this.writing) this.confirmSwitch(() => this.readRoots());
+      });
       if (action === "root" && path !== this.remoteRoot) this.confirmSwitch(() => this.openRoot(path));
       if (action === "roots-refresh") this.confirmSwitch(() => this.readRoots());
       if (action === "open") void this.navigate(path);
@@ -569,11 +616,11 @@
       if (action === "up") void this.navigate(this.mode === "trash" ? "" : parent(this.path));
       if (action === "expand") void this.toggleFolder(path);
       if (action === "trash-view") void this.navigate("", "trash");
-      if (action === "refresh" && this.account) {
+      if (action === "refresh" && this.account && !this.configError) {
         if (this.remoteRoot) void this.navigate(this.path, this.mode, true);
         else void this.readRoots();
       }
-      if (action === "refresh" && !this.account && this.configError) void this.readConfig();
+      if (action === "refresh" && this.configError) void this.readConfig();
       if (action === "mkdir" || action === "touch") this.operationDialog(action, null, target);
       if (action === "pick-upload") this.at("[data-rf-upload]").click();
       if (action === "sort") {
@@ -602,7 +649,7 @@
     }
 
     treeItem(path) {
-      if (!path) return { ...this.rootItem, path: "", name: this.account, kind: "directory" };
+      if (!path) return { ...this.rootItem, path: "", name: this.remoteRoot.split("/").at(-1), kind: "directory" };
       return this.cache.get(parent(path))?.find(item => item.path === path);
     }
 
@@ -771,15 +818,16 @@
     }
 
     operationDialog(action, item, trigger, directory = this.path) {
+      if (this.readOnly) return;
       if (this.writing) return;
-      if (["delete", "rename"].includes(action) && this.editor.affected(item.path).some(tab => tab.saving || this.editor.isDirty(tab))) {
+      if (["delete", "trash", "rename"].includes(action) && this.editor.affected(item.path).some(tab => tab.saving || this.editor.isDirty(tab))) {
         toast("该项目有正在保存或未保存的文件。请先处理草稿。");
         return;
       }
-      const removing = action === "delete" || action === "purge";
-      const title = { touch: "新建文件", mkdir: "新建文件夹", rename: "重命名", delete: "彻底删除", purge: "永久删除文件" }[action];
+      const removing = ["delete", "trash", "purge"].includes(action);
+      const title = { touch: "新建文件", mkdir: "新建文件夹", rename: "重命名", trash: "移到回收站", delete: "彻底删除", purge: "永久删除文件" }[action];
       const targetPath = [this.basePath(), item?.path ?? directory].filter(Boolean).join("/");
-      const copy = removing ? item.kind === "directory"
+      const copy = action === "trash" ? "可从当前目录所属的远程回收站恢复。请输入完整名称确认。" : removing ? item.kind === "directory"
         ? "会从服务器删除此文件夹及其中全部内容，无法撤销。请输入完整文件夹名称确认。"
         : "会从服务器删除此文件，无法撤销。请输入完整文件名确认。" : "";
       this.returnFocus = trigger;
@@ -787,7 +835,7 @@
       this.dialog.innerHTML = this.heading(title, removing ? "trash" : "folder") + `
         <form>
           <div class="rf-dialog-body">
-            <div class="rf-operation-target"><span>${h(this.account)} · SSH ${h(this.port)}</span><strong>${h(targetPath)}</strong></div>
+            <div class="rf-operation-target"><span>${h(this.username)} · SSH ${h(this.port)}</span><strong>${h(targetPath)}</strong></div>
             ${copy ? `<p>${h(copy)}</p>` : ""}
             <label>${removing ? "完整名称" : "名称"}<input name="name" type="text" required maxlength="255" autocomplete="off" spellcheck="false" value="${attr(action === "rename" ? item.name : "")}" /></label>
             <p class="rf-operation-status" role="status" hidden></p>
@@ -865,9 +913,9 @@
             throw new Error("服务器没有返回所选路径的删除结果。请核对目录。");
           }
           this.dialog.close();
-          if (action === "delete") {
+          if (action === "delete" || action === "trash") {
             this.applyDeletion(item);
-            toast("已彻底删除");
+            toast(action === "trash" ? "已移到回收站" : "已彻底删除");
             return;
           }
           if (action === "rename") {
@@ -1010,6 +1058,7 @@
     }
 
     async upload(file) {
+      if (this.readOnly) return;
       if (this.writing || this.mode !== "files" || !this.data) return;
       if (file.size > this.options.uploadLimit) return toast(`单个文件最多上传 ${fileSize(this.options.uploadLimit)}`);
       const path = this.path;
@@ -1049,8 +1098,10 @@
 
   document.addEventListener("click", event => {
     if (menu && !menu.node.contains(event.target) && !menu.trigger.contains(event.target)) closeMenu();
-    if (!event.target.closest("[data-ie-files-from-monitor]")) return;
-    monitorSelection = { account: state.gpu.account, port: state.gpu.port };
+    if (event.target.closest("[data-group-files-from-monitor]")) monitorSelection = { cluster: "group" };
+    else if (event.target.closest("[data-ie-files-from-monitor]")) {
+      monitorSelection = { cluster: "ie", account: state.gpu.account, port: state.gpu.port };
+    } else return;
     void activateView("gpuFiles").catch(error => toast(error.message));
   });
   window.addEventListener("resize", () => closeMenu());
@@ -1068,14 +1119,42 @@
       if (monitorSelection && explorer.options) {
         const choice = monitorSelection;
         monitorSelection = null;
-        if (explorer.terminal.session || explorer.terminal.connecting) return;
-        for (const key of ["account", "port"]) {
-          const select = explorer.at(`[data-rf-target="${key}"]`);
-          if ([...select.options].some(option => option.value === String(choice[key]) && option.value !== select.value)) {
-            select.value = String(choice[key]);
-            select.dispatchEvent(new Event("change", { bubbles: true }));
-          }
+        if (explorer.writing) { toast("文件操作进行中，请完成后再切换集群。"); return; }
+        if (choice.cluster !== explorer.cluster || (choice.account && choice.account !== explorer.account) ||
+            (choice.port && String(choice.port) !== explorer.port) || explorer.error) {
+          explorer.confirmSwitch(() => explorer.selectCluster(choice));
         }
+      }
+    },
+    changeEntry(select) {
+      const alias = select.value;
+      select.value = state.view === "gpuFiles" ? explorer.targets.ports[0].host : state.groupGpu.config.ssh_host;
+      // Keep the enhanced select in sync if the user cancels a terminal switch.
+      select.dispatchEvent(new Event("change"));
+      if (alias === select.value) return;
+      const proceed = () => void switchGroupEntry(alias);
+      if (explorer?.cluster === "group") {
+        if (explorer.writing || explorer.editor.inScope().some(tab => tab.saving || explorer.editor.isDirty(tab))) {
+          return toast("请先保存打开的文件并完成当前操作，再切换入口。");
+        }
+        if (explorer.terminal.session || explorer.terminal.connecting) {
+          if (state.view !== "gpuFiles") {
+            if (!confirm("切换入口会断开远程文件中的 Group GPU 登录终端。继续切换？")) return;
+            explorer.terminal.close(false);
+          } else return explorer.confirmSwitch(proceed);
+        }
+      }
+      proceed();
+    },
+    entryReady() {
+      if (explorer?.cluster === "group") explorer.drawConnection();
+    },
+    async groupEntryChanged() {
+      if (!explorer?.options) return;
+      const options = await api(`${API}/config`);
+      explorer.options = options;
+      if (explorer.cluster === "group") {
+        explorer.selectCluster({ cluster: "group" });
       }
     },
     leave() { closeMenu(); explorer?.deletions.show(false); },

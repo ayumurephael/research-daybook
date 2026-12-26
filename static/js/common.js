@@ -73,6 +73,8 @@ const state = {
     error: "",
     timer: null,
     history: [],
+    filter: "all", sort: "index", search: "",
+    dense: localStorage.getItem("groupGpuDense") === "true",
     auto: localStorage.getItem("groupGpuAutoRefresh") !== "false",
   },
 };
@@ -121,7 +123,7 @@ const navItems = [
   ["trash", "Trash", "回收站", "trash"],
   ["groupGpu", "Group GPU", "Group GPU", "columns"],
   ["gpu", "THU IE GPU", "THU 工业工程系 GPU", "server"],
-  ["gpuFiles", "THU IE GPU Files", "远程文件", "folder"],
+  ["gpuFiles", "Remote GPU Files", "远程文件", "folder"],
 ];
 
 const initialHashView = decodeURIComponent(location.hash.replace(/^#\/?/, ""));

@@ -1,4 +1,4 @@
-"""SFTP file management for the configured THU IE GPU accounts."""
+"""SFTP file management for department hosts and the Group GPU login sandbox."""
 
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ from pathlib import Path
 from daybook.monitors import host_keys, ie_gpu
 
 
+GROUP_PREFIX = "group:"
 TRASH = ".research-daybook-trash"
 UPLOAD_PREFIX = ".daybook-upload-"
 PREVIEW_LIMIT = 192 * 1024
@@ -111,6 +112,18 @@ def root_candidates(client, account, port):
     return roots
 
 
+def group_roots(client, username):
+    """Trust the authenticated sandbox home, never the shared SSH login name."""
+    home = client.normalize(".")
+    users, name = posixpath.split(home)
+    base, folder = posixpath.split(users)
+    if (not valid_root(home) or folder != "users" or not valid_root(base)
+            or (username and name != username)):
+        raise FileWorkspaceError("Group GPU 登录目录与个人沙箱不符，请核对账号和密钥。", HTTPStatus.FORBIDDEN)
+    return {home: "主目录", posixpath.join(base, "shared"): "组内共享",
+            posixpath.join(base, "public"): "成员共享"}
+
+
 def kind(attrs):
     mode = attrs.st_mode or 0
     if stat.S_ISDIR(mode):
@@ -193,7 +206,8 @@ def ssh_deadline(ssh, deadline):
 
 
 class FileWorkspace:
-    def __init__(self, monitor):
+    def __init__(self, monitor, group=None):
+        self.group = group
         self.monitor = monitor
         self.slots = threading.BoundedSemaphore(4)
         self.guard = threading.Lock()
@@ -211,19 +225,42 @@ class FileWorkspace:
             raise FileWorkspaceError("请安装 SSH 依赖，并在 THU_IE_FILE_ACCOUNTS 中列出允许管理文件的已配置账号。", HTTPStatus.SERVICE_UNAVAILABLE)
         return config, accounts
 
+    def group_target(self):
+        connection = self.group.connection if self.group else None
+        if not connection or not connection.alias:
+            raise FileWorkspaceError("请先在本机配置 Group GPU 的 SSH 别名。")
+        try:
+            target = connection.target()
+        except ValueError as exc:
+            raise FileWorkspaceError(str(exc)) from exc
+        username = self.group.account_name or ""
+        # Keep drafts, history and deletion jobs distinct even for matching SSH usernames.
+        account_id = GROUP_PREFIX + connection.alias + ":" + username
+        return connection, ie_gpu.AccountConfig(account_id, username, "", ""), target["port"]
+
     def options(self):
-        config, accounts = self.config()
-        return {
-            "accounts": [{"id": account.id, "username": account.username, "home": account.home} for account in accounts],
-            "ports": [
-                {"port": port, "host": config.ports[port]["configured_host"]}
-                for port in ie_gpu.ordered_ports(config, None)
-            ],
-            "uploadLimit": UPLOAD_LIMIT,
-            "editLimit": EDIT_LIMIT,
-        }
+        result = {"accounts": [], "ports": [], "uploadLimit": UPLOAD_LIMIT, "editLimit": EDIT_LIMIT}
+        try:
+            config, accounts = self.config()
+            result["accounts"] = [{"id": a.id, "username": a.username, "home": a.home} for a in accounts]
+            result["ports"] = [{"port": p, "host": config.ports[p]["configured_host"]}
+                               for p in ie_gpu.ordered_ports(config, None)]
+        except FileWorkspaceError as exc:
+            result["error"] = str(exc)
+        try:
+            connection, account, port = self.group_target()
+            result["group"] = {"aliases": self.group.aliases, "accounts": [{"id": account.id, "username": account.username or "个人账号"}],
+                               "ports": [{"port": port, "host": connection.alias}]}
+        except FileWorkspaceError as exc:
+            result["group"] = {"error": str(exc)}
+        return result
 
     def target(self, account_id, port):
+        if isinstance(account_id, str) and account_id.startswith(GROUP_PREFIX):
+            connection, account, number = self.group_target()
+            if account_id != account.id or str(port) != str(number):
+                raise FileWorkspaceError("Group GPU 入口已变化，请重新加载。", HTTPStatus.FORBIDDEN)
+            return connection, account, number
         config, accounts = self.config()
         account = next((account for account in accounts if account.id == account_id), None)
         if account is None or str(port) not in {str(number) for number in config.ports}:
@@ -308,6 +345,37 @@ class FileWorkspace:
                 ssh.close()
                 raise
 
+    @staticmethod
+    def group_login(connection, *, terminal=False):
+        try:
+            client = connection.new_client() if terminal else connection.client()
+        except ie_gpu.paramiko.AuthenticationException as exc:
+            raise FileWorkspaceError("集群未接受当前密钥，请核对 Group GPU 的连接设置。", HTTPStatus.UNAUTHORIZED) from exc
+        except ie_gpu.paramiko.BadHostKeyException:
+            raise
+        except (ie_gpu.paramiko.SSHException, OSError, EOFError) as exc:
+            message = ("此服务器未在本机受信任，请先核对 SSH 主机指纹。" if "known_hosts" in str(exc)
+                       else "无法连接 Group GPU，请检查组内 VPN 和登录节点，再重试。")
+            raise FileWorkspaceError(message, HTTPStatus.BAD_GATEWAY) from exc
+        if client is None:
+            raise FileWorkspaceError("请在连接设置中解锁 Group GPU 的 SSH 密钥。", HTTPStatus.UNAUTHORIZED)
+        return client
+
+    @contextmanager
+    def _group_sftp(self, connection, account, deadline):
+        ssh = self.group_login(connection)
+        # This transport is shared with the monitor. Timeouts close only this channel.
+        setup = time.monotonic() + 15
+        with closing(ssh.get_transport().open_session(timeout=10)) as channel:
+            with ssh_deadline(channel, min(setup, deadline or setup)):
+                channel.settimeout(25)
+                channel.invoke_subsystem("sftp")
+                client = ie_gpu.paramiko.SFTPClient(channel)
+            with (ssh_deadline(channel, deadline) if deadline is not None else nullcontext()):
+                candidates = group_roots(client, account.username)
+                # A lab login accepts helper commands only. Use the SFTP deletion path.
+                yield None, client, account, candidates
+
     @contextmanager
     def _sftp(self, account_id, port, deadline=None):
         config, account, port = self.target(account_id, port)
@@ -315,6 +383,10 @@ class FileWorkspace:
             raise FileWorkspaceError("文件服务正在处理其他请求，请稍等后重试。", HTTPStatus.SERVICE_UNAVAILABLE)
         try:
             with translate_remote_errors():
+                if account.id.startswith(GROUP_PREFIX):
+                    with self._group_sftp(config, account, deadline) as session:
+                        yield session
+                    return
                 key = (config.ip, port, account.username, hashlib.sha256(account.password.encode()).digest())
                 setup_end = time.monotonic() + self.monitor.connect_timeout * 2
                 ssh, client = self._open_sftp(key, config, account, port, min(setup_end, deadline or setup_end))
@@ -351,7 +423,8 @@ class FileWorkspace:
                     reason = "没有访问权限"
                 except FileWorkspaceError:
                     reason = "非真实目录"
-                items.append(dict(path=path, label=label, available=not reason, reason=reason))
+                items.append(dict(path=path, label=label, available=not reason, reason=reason,
+                                  readOnly=account_id.startswith(GROUP_PREFIX) and label != "主目录"))
         return {"roots": items}
 
     @contextmanager
@@ -363,7 +436,7 @@ class FileWorkspace:
                 root = next((p for p, label in candidates.items() if label == "主目录"), None)
             if not isinstance(root, str) or root not in candidates:
                 raise FileWorkspaceError("此目录不属于当前账号和入口，请重新选择存储位置。", HTTPStatus.FORBIDDEN)
-            files = RemoteFiles(client, root)
+            files = RemoteFiles(client, root, read_only=account.id.startswith(GROUP_PREFIX) and candidates[root] != "主目录")
             files.ssh = ssh
             files.username = account.username
             yield files
@@ -408,12 +481,17 @@ class FileActivity:
 
 
 class RemoteFiles:
-    def __init__(self, client, home):
+    def __init__(self, client, home, *, read_only=False):
+        self.read_only = read_only
         self.client = client
         self.ssh = None
         if not valid_root(home) or kind(client.lstat(home)) != "directory" or client.normalize(home) != home:
             raise FileWorkspaceError("请使用真实目录，不能使用符号链接或已变化的路径。", HTTPStatus.FORBIDDEN)
         self.root = home
+
+    def require_writable(self):
+        if self.read_only:
+            raise FileWorkspaceError("共享区仅供浏览和下载，不能写入或打开终端。", HTTPStatus.FORBIDDEN)
 
     def resolve(self, path, expected=None):
         current = self.root
@@ -455,6 +533,8 @@ class RemoteFiles:
 
     @contextmanager
     def open_file(self, path, mode="rb"):
+        if mode != "rb":
+            self.require_writable()
         remote, attrs = self.resolve(path, "file")
         with self.client.open(remote, mode, bufsize=BUFFER_SIZE) as source:
             opened = source.stat()
@@ -490,6 +570,8 @@ class RemoteFiles:
         line_breaks = set(re.findall(r"\r\n|\r|\n", text))
         newline = "MIXED" if len(line_breaks) > 1 else {"\r\n": "CRLF", "\r": "CR"}.get(next(iter(line_breaks), "\n"), "LF")
         read_only = "large" if truncated else "mixed" if newline == "MIXED" else None
+        if self.read_only and not read_only:
+            read_only = "shared"
         version = hashlib.sha256(item["rev"].encode("ascii") + raw).hexdigest() if not truncated else None
         return {
             "item": item, "text": text.replace("\r\n", "\n").replace("\r", "\n"),
@@ -609,6 +691,7 @@ class RemoteFiles:
         raise FileWorkspaceError("目标位置已有同名文件或文件夹。", HTTPStatus.CONFLICT)
 
     def upload(self, directory, name, length, source):
+        self.require_writable()
         if not 0 <= length <= UPLOAD_LIMIT:
             raise FileWorkspaceError("单个文件最多上传 128 MiB。", HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
         target, relative = self.destination(directory, name)
@@ -791,6 +874,7 @@ class RemoteFiles:
                                      HTTPStatus.BAD_GATEWAY) from exc
 
     def permanent_delete(self, path, revision, confirmation, expected_kind=None, deadline=None, progress=None):
+        self.require_writable()
         remote, item = self.checked_item(path, revision)
         if confirmation != item["name"]:
             raise FileWorkspaceError("请输入完整名称以确认彻底删除。")
@@ -934,6 +1018,7 @@ class RemoteFiles:
         return {"root": self.root, "items": items, "truncated": truncated}
 
     def change(self, payload, *, deadline=None):
+        self.require_writable()
         action = payload.get("action")
         if not isinstance(action, str):
             raise FileWorkspaceError("请选择有效的文件操作。")

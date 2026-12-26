@@ -367,3 +367,17 @@ button.rf-name:hover { color: var(--rf-blue-dark); }
   .rf-root small { font-size: 11px; }
   .rf-root { padding-inline: 7px; }
 }
+
+.rf-clusters { display: inline-flex; align-items: center; gap: 3px; padding: 3px; border-radius: 10px; background: var(--paper); border: 1px solid var(--line); }
+.rf-clusters button { min-height: 30px; white-space: nowrap; border-radius: 7px; border: 1px solid transparent; padding: 4px 12px; font: 600 14px/1.3 var(--font); background: transparent; color: var(--muted); }
+.rf-clusters button:hover { color: var(--accent); background: var(--surface-hover); }
+.rf-clusters button[aria-pressed="true"] { background: var(--surface); color: var(--accent-strong); border-color: var(--line-strong); box-shadow: 0 1px 3px #1f382616; }
+.rf-group-target { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; color: var(--ink); font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.rf-group-target .icon { color: var(--accent); }
+.rf-group-target code { color: var(--muted); font: 12px var(--font-code); padding: 0 5px; background: none; }
+.rf-shell:has(.rf-clusters [data-rf-key="group"][aria-pressed="true"]) .rf-root { max-width: min(29vw, 390px); }
+@media (max-width: 960px) {
+  .rf-clusters button { font-size: 13px; padding-inline: 9px; }
+  .rf-shell:has(.rf-clusters [data-rf-key="group"][aria-pressed="true"]) .rf-root { max-width: none; }
+  .rf-shell:has(.rf-clusters [data-rf-key="group"][aria-pressed="true"]) .rf-root code { display: none; }
+}

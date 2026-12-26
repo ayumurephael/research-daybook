@@ -45,11 +45,13 @@
 
     get visible() { return !this.host.hidden; }
     toggle() {
+      if (this.explorer.readOnly) return;
       if (this.visible) this.close();
       else if (this.explorer.remoteRoot) this.show(this.explorer.mode === "trash" ? "" : this.explorer.path);
     }
 
     show(directory) {
+      if (this.explorer.readOnly) return;
       this.directory = directory;
       this.host.hidden = false;
       const button = this.explorer.at('[data-rf-action="terminal"]');
@@ -71,11 +73,11 @@
     }
 
     async connect() {
-      if (this.session || this.connecting || !this.explorer.account) return;
+      if (this.session || this.connecting || !this.explorer.account || this.explorer.readOnly) return;
       const epoch = ++this.epoch;
-      const { account, port } = this.explorer;
+      const { account, port, username } = this.explorer;
       this.connecting = true;
-      this.setStatus(`正在连接 ${account} · SSH ${port}…`);
+      this.setStatus(`正在连接 ${username} · SSH ${port}…`);
       try {
         const font = getComputedStyle(this.host).getPropertyValue("--font-code").trim() || "monospace";
         await Promise.all([
@@ -122,7 +124,7 @@
         this.connecting = false;
         this.session = result.session;
         const current = this.directory == null ? "" : ` · ${[this.explorer.basePath(), this.directory].filter(Boolean).join("/")}`;
-        this.setStatus(`${account} · SSH ${port}${current}`);
+        this.setStatus(`${username} · SSH ${port}${current}`);
         term.focus();
         this.schedule(0);
       } catch (error) {

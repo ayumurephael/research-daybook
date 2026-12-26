@@ -11,12 +11,16 @@
   window.IEFileActions = class {
     constructor(explorer) { this.explorer = explorer; }
     get scope() { const { account, port } = this.explorer; return `${account}:${port}:${this.explorer.basePath()}`; }
-    canPaste() { return this.clipboard?.scope === this.scope && !this.explorer.writing; }
+    permitted(action) {
+      return !this.explorer.readOnly || ["open", "edit", "reveal", "images", "find", "properties", "copy-path", "copy-relative"].includes(action);
+    }
+    canPaste() { return !this.explorer.readOnly && this.clipboard?.scope === this.scope && !this.explorer.writing; }
     url(action, path, params = {}) {
       return this.explorer.url(action, { path, root: this.explorer.basePath(), ...params });
     }
 
-    options(item, option) {
+    options(item, renderOption) {
+      const option = (action, ...args) => this.permitted(action) && renderOption(action, ...args);
       const directory = item.kind === "directory";
       const normal = directory || item.kind === "file";
       const explorer = this.explorer;
@@ -27,7 +31,7 @@
           directory && option("open", "打开文件夹", "folder"),
           directory && option("touch", "在此新建文件", "file-plus"),
           directory && option("mkdir", "在此新建文件夹", "folder-plus"),
-          item.kind === "file" && option("edit", "在编辑器中打开", "edit"),
+          item.kind === "file" && option("edit", explorer.readOnly ? "预览文件" : "在编辑器中打开", "edit"),
           item.kind === "file" && explorer.downloadLink(item, "rf-menu-item", 'role="menuitem"'),
           option("reveal", "在文件列表中定位", "target", "Shift Alt R"),
           (directory || imageFile(item)) && option("images", "图片预览", "image"),
@@ -50,19 +54,21 @@
         ]),
         normal && !root ? group([
           option("rename", "重命名", "edit", "F2"),
+          explorer.cluster === "group" && option("trash", "移到回收站", "trash"),
           option("delete", "彻底删除", "trash", "Del"),
         ]) : "",
       ].filter(Boolean).map(html => `<div class="rf-menu-group" role="group">${html}</div>`).join("");
     }
 
     async execute(action, item, trigger) {
+      if (!this.permitted(action)) return;
       const app = this.explorer;
       if (action === "touch" || action === "mkdir") app.operationDialog(action, null, trigger, item.path);
       if (action === "open") await app.navigate(item.path);
       if (action === "reveal") await app.reveal(item);
       if (action === "edit") app.editor.open(item);
       if (action === "properties") app.editor.open(item, { properties: true });
-      if (action === "rename" || action === "delete") app.operationDialog(action, item, trigger);
+      if (["rename", "trash", "delete"].includes(action)) app.operationDialog(action, item, trigger);
       if (action === "find") this.search(item, trigger);
       if (action === "images") await this.images(item, trigger);
       if (action === "timeline") await this.timeline(item, trigger);
@@ -219,11 +225,11 @@
     }
 
     async chat(item) {
-      const { account, port } = this.explorer;
+      const { username, cluster, port } = this.explorer;
       const path = [this.explorer.basePath(), item.path].filter(Boolean).join("/");
       await activateView("agent");
       const composer = document.getElementById("agentComposer");
-      const reference = `THU IE GPU · ${account} · SSH ${port}\n目录 ${path}`;
+      const reference = `${cluster === "group" ? "Group GPU" : "THU IE GPU"} · ${username} · SSH ${port}\n目录 ${path}`;
       const content = [composer?.value || state.agent.draft, reference].filter(Boolean).join("\n\n");
       saveAgentDraft(content);
       if (composer) {

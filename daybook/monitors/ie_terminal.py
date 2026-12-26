@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from http import HTTPStatus
 
 from daybook.monitors import ie_gpu
-from daybook.monitors.ie_files import FileWorkspaceError, translate_remote_errors
+from daybook.monitors.ie_files import GROUP_PREFIX, FileWorkspaceError, translate_remote_errors
 
 
 IDLE_SECONDS = 180
@@ -48,17 +48,26 @@ class TerminalSessions:
         config, account, port = self.workspace.target(payload.get("account"), payload.get("port"))
         directory = payload.get("directory")
         cwd = None
-        if directory is not None:
+        group = account.id.startswith(GROUP_PREFIX)
+        if group and not payload.get("root"):
+            raise FileWorkspaceError("请先打开 Group GPU 的个人主目录。")
+        if group or directory is not None:
             with self.workspace.connect(account.id, port, payload.get("root")) as files:
-                cwd, _ = files.resolve(directory, "directory")
+                files.require_writable()
+                cwd, _ = files.resolve(directory if directory is not None else "", "directory")
         if not self.slots.acquire(blocking=False):
             raise FileWorkspaceError("已达到本机终端会话上限。请先关闭一个终端。", HTTPStatus.SERVICE_UNAVAILABLE)
         ssh = None
         try:
             with translate_remote_errors():
-                ssh = ie_gpu.connect_ssh(config, account, port, self.workspace.monitor.connect_timeout)
-                if cwd is None:
+                ssh = (self.workspace.group_login(config, terminal=True) if group else
+                       ie_gpu.connect_ssh(config, account, port, self.workspace.monitor.connect_timeout))
+                if group or cwd is None:
                     shell = ssh.invoke_shell(term="xterm-256color", width=cols, height=rows)
+                    if group and directory:
+                        # The gateway only supports an interactive login shell or lab commands.
+                        shell.settimeout(15)
+                        shell.sendall(("cd -- " + shlex.quote(cwd) + "\n").encode("utf-8"))
                 else:
                     shell = ssh.get_transport().open_session(timeout=15)
                     shell.get_pty(term="xterm-256color", width=cols, height=rows)

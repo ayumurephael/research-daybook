@@ -5,7 +5,7 @@ import time
 import uuid
 from http import HTTPStatus
 
-from daybook.monitors.ie_files import FileWorkspaceError, path_parts
+from daybook.monitors.ie_files import GROUP_PREFIX, FileWorkspaceError, path_parts
 
 
 class DirectoryDeleteJobs:
@@ -36,6 +36,9 @@ class DirectoryDeleteJobs:
             key = str(uuid.UUID(payload.get("requestId", "")))
         except (ValueError, AttributeError, TypeError):
             raise FileWorkspaceError("删除请求标识无效。") from None
+        if account.startswith(GROUP_PREFIX):
+            with workspace.connect(account, port, root) as files:
+                files.require_writable()
         revision = payload["rev"]
         scope = (account, port, root, path)
         now = time.time()

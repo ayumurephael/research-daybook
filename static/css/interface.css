@@ -482,9 +482,15 @@ kbd { border: 1px solid var(--line); box-shadow: 0 1px 0 #342f1110; background: 
   .rf-connection .rf-targets { min-width: 0; }
 }
 @media (max-width: 610px) {
-  .rf-commandbar { display: grid; grid-template-columns: auto minmax(0,1fr) auto auto; align-content: center; gap: 6px 8px; padding: 7px 9px; }
+  .rf-commandbar { display: flex; flex-wrap: wrap; gap: 6px 8px; padding: 7px 9px; }
   .rf-commandbar .rf-connection { display: contents; }
-  .rf-commandbar .rf-targets { grid-column: 1/-1; grid-row: 2; width: 100%; }
+  .rf-commandbar .rf-clusters { margin-right: auto; }
+  .rf-commandbar .rf-group-target, .rf-commandbar .lab-entry { order: 1; font-size: 12px; }
+  .rf-commandbar .lab-entry { margin-left: auto; }
+  .rf-commandbar .lab-entry .enhanced-select { min-width: 145px; }
+  .rf-commandbar .rf-connection .rf-button { font-size: 12px; min-height: 30px; padding: 4px 8px; }
+  .rf-commandbar .rf-badge { order: 2; }
+  .rf-commandbar .rf-targets { width: 100%; }
   .rf-commandbar .rf-targets { grid-template-columns: minmax(0,.85fr) minmax(0,1.4fr); }
   .rf-commandbar .rf-targets label { display: flex; flex-wrap: nowrap; }
   .rf-commandbar .rf-targets label > span { flex: none; white-space: nowrap; }

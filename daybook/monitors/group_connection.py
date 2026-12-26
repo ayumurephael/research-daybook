@@ -27,6 +27,7 @@ class GroupConnection:
         self._target = None
         self._metadata = None
         self._metadata_at = 0
+        self._retry_at = 0
 
     def public(self):
         with self._lock:
@@ -55,14 +56,14 @@ class GroupConnection:
             name, _, value = line.partition(" ")
             if name == "identityfile":
                 identities.append(Path(value.strip('"')).expanduser())
-            elif name in {"hostname", "user", "port"}:
+            elif name in {"hostname", "user", "port", "hostkeyalias"}:
                 options[name] = value
         if not options.get("hostname") or not options.get("user") or not options.get("port", "").isdigit():
             raise ValueError("请核对 SSH 别名的 HostName、User 和 Port。")
         override = os.environ.get("GROUP_GPU_IDENTITY_FILE", "").strip()
         key = Path(override).expanduser() if override else next((p for p in identities if p.is_file()), None)
         self._target = {"hostname": options["hostname"], "user": options["user"],
-                        "port": int(options["port"]), "key": key}
+                        "port": int(options["port"]), "key": key, "hostkeyalias": options.get("hostkeyalias")}
         return self._target
 
     def _decode_key(self, secret):
@@ -113,6 +114,8 @@ class GroupConnection:
             if self._client:
                 self._client.close()
             self._client = None
+            self._metadata = None
+            self._retry_at = 0
             if forget:
                 credential_store.delete()
                 self._key = None
@@ -129,32 +132,65 @@ class GroupConnection:
                 if transport and transport.is_active() and transport.is_authenticated():
                     return self._client
                 self._client.close()
-            target = self.target()
-            client = paramiko.SSHClient()
-            client.load_system_host_keys()
-            client.set_missing_host_key_policy(paramiko.RejectPolicy())
+            # Four concurrent lab queries should share a single failed VPN attempt.
+            if time.monotonic() < self._retry_at:
+                raise OSError("Group GPU connection unavailable")
             try:
-                client.connect(target["hostname"], port=target["port"], username=target["user"],
-                               pkey=self._key, allow_agent=False, look_for_keys=False,
-                               timeout=6, banner_timeout=8, auth_timeout=8, channel_timeout=10)
-                client.get_transport().set_keepalive(30)
-            except Exception:
-                client.close()
+                self._client = self.new_client()
+            except (OSError, EOFError):
+                self._retry_at = time.monotonic() + 2
                 raise
-            self._client = client
-            return client
+            return self._client
+
+    def new_client(self):
+        """Dedicated login for an interactive session. Its owner must close it."""
+        with self._lock:
+            self.try_saved()
+            key = self._key
+        if key is None:
+            return None
+        target = self.target()
+        client = paramiko.SSHClient()
+        # OpenSSH can pin both network addresses under one explicit HostKeyAlias.
+        # Paramiko normally looks up only the literal address.
+        alias = target.get("hostkeyalias")
+        if alias and alias != "none":
+            records = paramiko.HostKeys()
+            known = Path.home() / ".ssh" / "known_hosts"
+            if known.is_file():
+                records.load(str(known))
+            trusted = records.lookup(alias)
+            if not trusted:
+                raise paramiko.SSHException("HostKeyAlias missing from known_hosts")
+            host = target["hostname"] if target["port"] == 22 else f'[{target["hostname"]}]:{target["port"]}'
+            for kind, public in trusted.items():
+                client.get_host_keys().add(host, kind, public)
+        else:
+            client.load_system_host_keys()
+        client.set_missing_host_key_policy(paramiko.RejectPolicy())
+        try:
+            client.connect(target["hostname"], port=target["port"], username=target["user"],
+                           pkey=key, allow_agent=False, look_for_keys=False,
+                           timeout=6, banner_timeout=8, auth_timeout=8, channel_timeout=10)
+            client.get_transport().set_keepalive(30)
+        except Exception:
+            client.close()
+            raise
+        return client
 
     def query(self, command):
         try:
             client = self.client()
             if client is None:
                 return None
-            stdin, stdout, stderr = client.exec_command(command, timeout=10)
+            stdin, stdout, stderr = client.exec_command(command, timeout=50 if command == "disk" else 10)
             stdin.close()
             text = stdout.read(65536).decode("utf-8", errors="replace")
             error = stderr.read(8192).decode("utf-8", errors="replace")
             code = stdout.channel.recv_exit_status()
             return {"ok": code == 0, "text": text, "error": error.strip()[:400] if code else ""}
+        except ValueError:
+            return {"ok": False, "text": "", "error": "无法读取本机 Group GPU 入口，请核对 SSH 配置。"}
         except paramiko.BadHostKeyException:
             return {"ok": False, "text": "", "error": "SSH 主机指纹发生变化，请先核对主机。"}
         except paramiko.AuthenticationException:
@@ -163,7 +199,7 @@ class GroupConnection:
             message = "SSH 主机尚未受信任，请先核对本机已信任的主机记录。" if "known_hosts" in str(exc) else "SSH 会话不可用，正在等待自动重连。"
             return {"ok": False, "text": "", "error": message}
         except (OSError, EOFError):
-            return {"ok": False, "text": "", "error": "暂时无法连接，请检查 本机 VPN 和 SSH 配置，监控会自动重试。"}
+            return {"ok": False, "text": "", "error": "暂时无法连接，请检查校园网直连或 VPN 入口，监控会自动重试。"}
 
     def metadata(self):
         if self._metadata and time.monotonic() - self._metadata_at < 300:
