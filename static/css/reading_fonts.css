@@ -1,0 +1,37 @@
+/* Resolve desktop faces only. Source Serif 4 and Noto Serif SC are bundled. */
+@font-face {
+  font-family: "Daybook Anthropic";
+  src: local("AnthropicSerif-Regular"), local("Anthropic Serif");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Daybook Anthropic";
+  src: local("AnthropicSerif-Italic"), local("Anthropic Serif Italic");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Daybook Anthropic";
+  src: local("AnthropicSerif-Bold"), local("Anthropic Serif Bold");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Daybook Anthropic";
+  src: local("AnthropicSerif-BoldItalic"), local("Anthropic Serif Bold Italic");
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+
+:root {
+  --reading-serif: "Daybook Anthropic", "Anthropic Serif", "Source Serif 4", "Noto Serif SC",
+    "Source Han Serif SC", "Songti SC", SimSun, serif;
+}

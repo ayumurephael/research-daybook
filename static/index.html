@@ -4,13 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light" />
-    <meta name="theme-color" content="#205d49" />
+    <meta name="theme-color" content="#faf9f5" />
     <title>Research Daybook</title>
     <link rel="icon" href="/book.svg" />
-    <link rel="preload" href="/vendor/source-sans-3/SourceSans3VF-Upright.ttf.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/css/fonts.css" data-preview-fonts />
     <link rel="stylesheet" href="/vendor/noto-sans-sc/wght.css" data-preview-fonts />
     <link rel="stylesheet" href="/vendor/noto-serif-sc/wght.css" data-preview-fonts />
+    <link rel="stylesheet" href="/css/reading_fonts.css" data-preview-fonts />
     <link rel="stylesheet" href="/css/variables.css" />
     <link rel="stylesheet" href="/css/agent.css" />
     <link rel="stylesheet" href="/css/base.css" />
@@ -27,6 +27,7 @@
     <link rel="stylesheet" href="/css/interface.css" />
     <link rel="stylesheet" href="/css/ie_devices.css" />
     <link rel="stylesheet" href="/css/ie_code.css" />
+    <link rel="stylesheet" href="/css/reading.css" />
   </head>
   <body>
 
@@ -47,7 +48,7 @@
           <nav id="nav" class="nav-list" aria-label="栏目"></nav>
           <div class="sidebar-utilities">
             <details class="sidebar-disclosure">
-              <summary>日期导航</summary>
+              <summary><span id="dateNavIcon"></span>日期导航</summary>
               <section class="month-card" aria-label="月份日历">
                 <div class="month-head">
                   <button class="icon-button" id="prevMonth" aria-label="上个月"></button>
@@ -59,7 +60,7 @@
               </section>
             </details>
             <details class="sidebar-disclosure">
-              <summary>快速过滤</summary>
+              <summary><span id="filterNavIcon"></span>快速过滤</summary>
               <section class="quick-filters" aria-label="快速过滤">
                 <button data-filter="priority:p1"></button><button data-filter="due:today"></button><button data-filter="status:open"></button>
                 <button data-filter="type:problem"></button><button data-filter="type:idea"></button><button data-filter="untagged"></button>
@@ -87,12 +88,13 @@
         <div id="todayOverview" class="daily-overview-wrap hidden">
           <section class="day-overview" aria-labelledby="dayOverviewTitle">
             <div class="day-summary">
+              <img class="day-plate" src="/study.svg" alt="" width="300" height="210" />
               <h2 id="dayOverviewTitle">当日进展</h2>
               <div class="day-numbers">
-                <div class="day-stat"><span><i id="dayNoteIcon" aria-hidden="true"></i>当日记录</span><strong id="dayRecordCount">0</strong></div>
-                <div class="day-stat"><span><i id="dayTodoIcon" aria-hidden="true"></i>待推进</span><strong id="dayFocusCount">0</strong></div>
+                <div class="day-stat"><span>当日记录</span><strong id="dayRecordCount">0</strong></div>
+                <div class="day-stat"><span>待推进</span><strong id="dayFocusCount">0</strong></div>
                 <div class="day-progress">
-                  <div class="day-progress-label"><span><i id="dayDoneIcon" aria-hidden="true"></i>待办完成</span><strong id="dayOverviewCount"></strong></div>
+                  <div class="day-progress-label"><span>待办完成</span><strong id="dayOverviewCount"></strong></div>
                   <div id="dayOverviewProgress" class="progress" role="progressbar" aria-label="当日待办完成率" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"><span></span></div>
                 </div>
               </div>
@@ -169,7 +171,7 @@
             <span>标题</span>
             <textarea id="editTitle" class="compact-textarea" rows="1" required></textarea>
           </label>
-          <div class="editor-tools" aria-label="编辑器视图">
+          <div class="editor-tools" role="group" aria-label="编辑器视图">
             <button class="chip-button" type="button" data-editor-mode="write">编辑</button>
             <button class="chip-button" type="button" data-editor-mode="preview">预览</button>
             <button class="chip-button" type="button" data-editor-mode="split">分栏</button>

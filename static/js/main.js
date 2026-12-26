@@ -32,6 +32,7 @@ document.addEventListener("click", async (event) => {
     const willOpen = !picker.classList.contains("open");
     closePickers(target.dataset.pickerToggle);
     picker.classList.toggle("open", willOpen);
+    if (willOpen) positionEditorPicker(picker);
     target.setAttribute("aria-expanded", willOpen ? "true" : "false");
     return;
   }

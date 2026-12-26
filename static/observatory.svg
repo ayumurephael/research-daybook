@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 126" fill="none" stroke="#3d352d" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9">
+  <title>观星手记</title>
+  <defs>
+    <pattern id="shade" patternUnits="userSpaceOnUse" width="3.4" height="4" patternTransform="rotate(34)">
+      <path d="M1 0v4" stroke-width=".84"/>
+    </pattern>
+    <g id="star" fill="#c8623c" stroke="none">
+      <path d="M0-13C1-3 2-2 11 0 3 1 1 3 0 12-2 2-3 1-10 0-2-1-1-3 0-13Z"/>
+    </g>
+  </defs>
+  <circle cx="138" cy="53" r="40" fill="#f2cfac" stroke="none"/>
+  <g stroke-width="1.3">
+    <path d="M59 76C20 50 108 8 164 13c64 6 36 57-2 72" stroke-dasharray="3 5"/>
+    <path d="M184 66c44-17 55-8 20 3-34 11-42 7-20-3Z"/>
+    <path d="M185 69c-5-15 17-21 23-9m0 8c-1 10-14 15-21 5" fill="#d68157"/>
+    <path d="M75 35c-10 4-18-11-7-17-2 6 1 13 8 14Z" fill="#d87b55"/>
+    <path d="M31 62v11m-5-5 11-1m132-30 2 9m-6-3 9-3m8 49v10m-5-5 10-1M77 53h6m-3-3v6"/>
+  </g>
+  <use href="#star" x="46" y="45"/><use href="#star" x="189" y="25"/>
+  <use href="#star" transform="translate(95 21) scale(.65)"/>
+  <use href="#star" transform="translate(211 44) scale(.5)"/>
+  <use href="#star" transform="translate(61 92) scale(.6)"/>
+  <path d="M73 110q31 5 86 1m-43 6h52M41 111l27-1m103 1h18" stroke-width="1.4"/>
+  <g transform="rotate(-29 119 60)">
+    <path d="M72 56h61v9H72Z" fill="#e2aa78"/>
+    <path d="M66 53q-4 7 0 15h7V53Z" fill="#40342b"/>
+    <path d="M86 53h35v16l-35-1Z" fill="#fff8e9"/>
+    <path d="M90 63h24v5H90Zm5-10v14" fill="url(#shade)" stroke-width="1.25"/>
+    <path d="M108 49q29-1 59-5v33l-59-5Z" fill="#d7744f"/>
+    <path d="m108 61 57 1v12l-57-4" fill="url(#shade)" stroke="none"/>
+    <path d="M117 51l40-3m-26 7 15-.7" stroke="#fff2dd" stroke-width="1.4"/>
+    <path d="M106 49h6v24h-6Zm50-5h10v33h-10Z" fill="#fbe5c3"/>
+    <path d="M165 44c-5 7-5 30 0 33 7 1 7-33 0-33Z" fill="#41362b"/>
+  </g>
+  <path d="M116 71 83 112l5 1 33-35 3 37 5-1-1-37 29 34 5-1-34-43Z" fill="#f4dfc6"/>
+  <path d="m112 66 14-5 5 11-12 6Z" fill="#fff8e9"/>
+  <path d="M114 70a7 7 0 1 0 14-1c-1-10-15-8-14 1Z" fill="#f2dfbd"/>
+  <circle cx="121" cy="69" r="2.5" fill="#443932"/>
+  <path d="m127 72 14 6 9 5m-4-4 8 6m-42 5 28-1M98 104l7 .3m33-3 8 2"/>
+</svg>

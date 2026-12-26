@@ -79,7 +79,7 @@
 .agent-eyebrow,
 .agent-section-kicker {
   color: var(--teal-strong);
-  font-family: var(--font-code);
+  font-family: var(--font);
   font-size: 0.66rem;
   font-weight: 800;
   letter-spacing: 0.12em;
@@ -121,7 +121,7 @@
 .agent-health-grid strong {
   margin-top: 6px;
   color: var(--agent-ink);
-  font-family: var(--font-code);
+  font-family: var(--font);
   font-size: 0.72rem;
 }
 
@@ -159,7 +159,7 @@
 
 .agent-chat-head > div:first-child span {
   color: var(--faint);
-  font-family: var(--font-code);
+  font-family: var(--font);
   font-size: 0.62rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -191,7 +191,7 @@
 
 .agent-title-editor span {
   color: var(--faint);
-  font-family: var(--font-code);
+  font-family: var(--font);
   font-size: 0.62rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -245,7 +245,7 @@
   gap: 9px;
   margin: 0 3px 5px;
   color: var(--faint);
-  font-family: var(--font-code);
+  font-family: var(--font);
   font-size: 0.61rem;
   letter-spacing: 0.08em;
 }
@@ -325,7 +325,7 @@
 
 .agent-action-status {
   color: var(--teal-strong);
-  font-family: var(--font-code);
+  font-family: var(--font);
   font-size: 0.62rem;
   font-weight: 800;
 }
@@ -397,50 +397,6 @@
 .agent-thinking i:nth-child(2) { animation-delay: 150ms; }
 .agent-thinking i:nth-child(3) { animation-delay: 300ms; margin-right: 4px; }
 
-.agent-welcome {
-  display: grid;
-  place-items: center;
-  align-content: center;
-  flex: 1;
-  min-height: 330px;
-  padding: 30px;
-  text-align: center;
-}
-
-.agent-welcome > span {
-  display: grid;
-  place-items: center;
-  width: 54px;
-  height: 54px;
-  border: 1px solid #a8d0c9;
-  border-radius: 17px;
-  background: var(--teal-soft);
-  color: var(--teal-strong);
-  transform: rotate(-4deg);
-}
-
-.agent-welcome > span .icon { width: 27px; height: 27px; }
-.agent-welcome h3 { margin: 14px 0 5px; font-size: 1.15rem; }
-.agent-welcome > p { max-width: 560px; margin: 0; color: var(--muted); font-size: 0.78rem; line-height: 1.7; }
-.agent-welcome > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; margin-top: 18px; }
-
-.agent-welcome button {
-  max-width: 280px;
-  padding: 8px 11px;
-  border: 1px solid var(--agent-line);
-  border-radius: 999px;
-  background: #fff;
-  color: var(--ink-soft);
-  font-size: 0.7rem;
-  line-height: 1.35;
-}
-
-.agent-welcome button:hover {
-  border-color: #8ebeb6;
-  background: var(--teal-soft);
-  transform: none;
-}
-
 .agent-operations {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -479,7 +435,7 @@
   border-radius: 999px;
   background: var(--teal-soft);
   color: var(--teal-strong);
-  font-family: var(--font-code);
+  font-family: var(--font);
   font-size: 0.64rem;
 }
 
@@ -533,7 +489,7 @@
 .agent-task.paused .agent-task-pulse { background: var(--amber); }
 .agent-task.completed .agent-task-pulse { background: var(--blue); }
 .agent-task-head strong { display: block; font-size: 0.76rem; line-height: 1.4; }
-.agent-task-head p { margin: 4px 0 0; color: var(--muted); font-family: var(--font-code); font-size: 0.6rem; line-height: 1.55; overflow-wrap: anywhere; }
+.agent-task-head p { margin: 4px 0 0; color: var(--muted); font-family: var(--font); font-size: 0.6rem; line-height: 1.55; overflow-wrap: anywhere; }
 
 .agent-task-status {
   padding: 3px 6px;
@@ -580,7 +536,7 @@
 .agent-event-list .icon { width: 14px; height: 14px; }
 .agent-event-list strong { display: block; font-size: 0.73rem; }
 .agent-event-list p { margin: 3px 0 4px; color: var(--muted); font-size: 0.66rem; line-height: 1.45; }
-.agent-event-list time { color: var(--faint); font-family: var(--font-code); font-size: 0.58rem; }
+.agent-event-list time { color: var(--faint); font-family: var(--font); font-size: 0.58rem; }
 
 .agent-safety {
   display: grid;

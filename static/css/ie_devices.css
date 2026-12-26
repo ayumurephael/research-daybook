@@ -72,7 +72,7 @@
 .node-name { display: grid; min-width: 0; gap: 2px; }
 .node-name strong { font-size: 17px; line-height: 1.25; overflow-wrap: anywhere; }
 .node-name > span { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 7px; font-size: 12px; line-height: 1.4; color: var(--unit-subtle); }
-.node-name code { padding: 0; font: 11px/1.6 var(--font-code); color: inherit; background: none; }
+.node-name code { padding: 0; font: 13px/1.6 var(--font); color: inherit; background: none; }
 .node-name i { width: 3px; height: 3px; border-radius: 50%; background: #818da4; }
 .node-count { margin-left: auto; white-space: nowrap; color: var(--unit-subtle); font-size: 13px; }
 .node-chevron, .unit-open { display: inline-flex; align-items: center; }
@@ -116,9 +116,9 @@
 .unit-meter.unavailable { background: repeating-linear-gradient(90deg,#d8dfe9 0 3px,transparent 3px 5px); }
 .unit-compute { font-variant-numeric: tabular-nums; font-size: 15px; }
 .unit-programs { display: grid; gap: 1px; min-width: 0; }
-.unit-program-name, .unit-owner { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-code); }
-.unit-program-name { font-size: 12px; }
-.unit-owner { font-size: 12px; white-space: normal; overflow: visible; overflow-wrap: anywhere; text-overflow: clip; }
+.unit-program-name, .unit-owner { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--font); }
+.unit-program-name { font-size: 15px; }
+.unit-owner { font-size: 14px; white-space: normal; overflow: visible; overflow-wrap: anywhere; text-overflow: clip; }
 .unit-process-owner { white-space: normal; overflow-wrap: anywhere; }
 .unit-memory-free { color: var(--unit-subtle); font-size: 13px; line-height: 1.35; }
 .unit-no-process { font-size: 12px; }
@@ -200,7 +200,7 @@
 .node-count { display: inline-flex; align-items: center; gap: 12px; }
 .node-idle { font-size: 12px; padding: 3px 9px; border-radius: 20px; background: var(--green-soft); color: var(--green); }
 .ie-board .ie-node { border-color: var(--line-strong); border-radius: var(--radius); box-shadow: var(--shadow-panel); }
-.ie-status-tabs { background: #e8eae1; }
+.ie-status-tabs { background: var(--dark-paper); }
 .ie-status-tabs button[aria-pressed="true"] { border-color: var(--line-strong); background: var(--surface); color: var(--accent); font-weight: 600; }
 .ie-status-tabs button[aria-pressed="true"] span { color: var(--accent); }
 .node-mark { color: var(--accent); }

@@ -143,6 +143,12 @@
 
   document.addEventListener("click", event => {
     const button = event.target.closest("button");
+    const history = document.querySelector(".agent-conversation-tools[open]");
+    if (history && !history.contains(event.target)) history.open = false;
+    if (button?.hasAttribute("data-history-id")) {
+      openAgentHistoryItem(button);
+      return;
+    }
     if (button === navigationToggle) {
       setNavigationOpen(navigationToggle.getAttribute("aria-expanded") !== "true");
     } else if (button === overviewButton) {
@@ -185,7 +191,9 @@
           if (child !== summary) child.animate([{ opacity: .5, translate: "0 -4px" }, { opacity: 1, translate: "0 0" }], { duration: 170, easing: "ease-out" });
         }
       }
-      if (disclosure.id === "capturePanel") {
+      if (disclosure.matches(".agent-conversation-tools")) {
+        disclosure.querySelector("input")?.focus({ preventScroll: true });
+      } else if (disclosure.id === "capturePanel") {
         document.getElementById("captureContent").focus({ preventScroll: true });
         queueAutoResizeTextareas(disclosure);
       } else if (disclosure.matches(".capture-more")) queueAutoResizeTextareas(disclosure);
@@ -203,6 +211,18 @@
       capture.open = false;
       capture.querySelector("summary").focus({ preventScroll: true });
       event.preventDefault(); event.stopImmediatePropagation(); return;
+    }
+    const history = event.target.closest(".agent-conversation-tools[open]");
+    if (history && event.key === "Escape") {
+      event.preventDefault(); event.stopImmediatePropagation();
+      history.open = false;
+      history.querySelector("summary").focus();
+      return;
+    }
+    if (history && event.target.id === "agentConversationSearch" && event.key === "Enter") {
+      event.preventDefault();
+      document.getElementById("agentSearchConversations").click();
+      return;
     }
     const day = event.target.closest(".calendar-cell, .week-bars button");
     const shift = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[event.key];

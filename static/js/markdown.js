@@ -360,22 +360,18 @@ async function sendPreviewFonts(frame) {
   const markup = document.createElement("template");
   markup.innerHTML = frame.srcdoc;
   markup.content.querySelectorAll("script,style,title").forEach(el => el.remove());
-  const headings = [...markup.content.querySelectorAll("h1,h2,h3,h4,h5,h6")];
-  const code = markup.content.querySelector("pre,code,kbd,samp");
-  const slanted = "em,i,cite,var,dfn,address,[style*='italic']";
-  const titleItalic = headings.some(el => el.matches(slanted) || el.querySelector(slanted));
+  // Headings and prose share a serif face. Only source code needs the mono/CJK sans stack.
   const codepoints = text => new Set(Array.from(text, char => char.codePointAt(0)));
-  const titleChars = codepoints(headings.map(el => el.textContent).join(""));
-  headings.forEach(el => el.remove());
-  const bodyItalic = markup.content.querySelector(slanted);
-  const bodyChars = codepoints(markup.content.textContent);
+  const italic = markup.content.querySelector("em,i,cite,var,dfn,address,[style*='italic']");
+  const snippets = [...markup.content.querySelectorAll("pre,code,kbd,samp")];
+  const codeChars = codepoints(snippets.map(el => el.textContent).join(""));
+  snippets.forEach(el => el.remove());
+  const proseChars = codepoints(markup.content.textContent);
   previewFaces ??= previewFontFaces();
   await Promise.all(previewFaces.map(async ({name, url, weight, style, ranges, intervals}) => {
-    if (name === "JetBrains Mono" && !code) return;
-    const display = name.includes("Serif");
-    if (style === "italic" && !(display ? titleItalic : bodyItalic)) return;
-    const chars = display ? titleChars : bodyChars;
-    if (!chars.size && name !== "JetBrains Mono") return;
+    if (style === "italic" && !italic) return;
+    const chars = name === "JetBrains Mono" || name === "Noto Sans SC" ? codeChars : proseChars;
+    if (!chars.size || name === "Source Sans 3") return;
     // Each slice covers a short, fixed set of codepoints, even for very long documents.
     if (intervals.length && !intervals.some(([start, end = start]) => {
       for (let n = start; n <= end; n++) if (chars.has(n)) return true;

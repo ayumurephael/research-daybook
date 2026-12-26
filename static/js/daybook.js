@@ -157,14 +157,13 @@ function renderViewChrome() {
 function renderStaticButtons() {
   $("#searchIcon").innerHTML = icon("search");
   $("#overviewButton").innerHTML = `${icon("chart")}概览`;
-  $("#dayNoteIcon").innerHTML = icon("notebook");
-  $("#dayTodoIcon").innerHTML = icon("target");
-  $("#dayDoneIcon").innerHTML = icon("circle-check");
   $("#backToTop").innerHTML = icon("arrow-up");
   $("#notifyButton").innerHTML = icon("bell");
   $("#newEntryButton").innerHTML = `${icon("plus")}新记录`;
   $("#navigationToggle").innerHTML = `${icon("list")}栏目`;
-  $(".capture-summary-plus").innerHTML = icon("plus");
+  $(".capture-summary-plus").innerHTML = icon("edit");
+  $("#dateNavIcon").innerHTML = icon("calendar");
+  $("#filterNavIcon").innerHTML = icon("settings");
   $(".capture-chevron").innerHTML = icon("chevron-right");
   $("#closeOverviewButton").innerHTML = icon("x");
   $("#aiSuggestButton").innerHTML = `${icon("sparkles")}AI 解析`;
@@ -222,6 +221,19 @@ function renderPickers() {
   });
 }
 
+function positionEditorPicker(picker) {
+  const body = picker.closest(".dialog-body");
+  const menu = picker.querySelector(".visual-options");
+  if (!body || !menu) return;
+  const box = picker.getBoundingClientRect();
+  const bounds = body.getBoundingClientRect();
+  const below = bounds.bottom - box.bottom - 12;
+  const above = box.top - bounds.top - 12;
+  const upwards = below < menu.scrollHeight && above > below;
+  menu.classList.toggle("opens-up", upwards);
+  menu.style.maxHeight = `${Math.max(76, upwards ? above : below)}px`;
+}
+
 function closePickers(exceptId = "") {
   $$("[data-picker]").forEach((picker) => {
     if (picker.dataset.picker !== exceptId) picker.classList.remove("open");
@@ -256,6 +268,7 @@ function handleCustomSelectKeydown(event) {
     const inputId = pickerTrigger.dataset.pickerToggle;
     closePickers(inputId);
     picker.classList.add("open");
+    positionEditorPicker(picker);
     pickerTrigger.setAttribute("aria-expanded", "true");
     const options = $$(`[data-picker-set="${inputId}"]`, picker);
     focusSelectOption(picker, `[data-picker-set="${inputId}"]`, event.key === "ArrowUp" ? options.length - 1 : Math.max(0, options.findIndex((option) => option.classList.contains("selected"))));
@@ -330,7 +343,8 @@ function renderNav() {
     agent: state.agent.status?.unreadEvents || 0,
   };
   const groups = [
-    ["日程", ["today", "agent", "calendar", "inbox", "todos", "ideas", "problems", "review"]],
+    ["工作台", ["today", "agent", "calendar"]],
+    ["研究笔记", ["inbox", "todos", "ideas", "problems", "review"]],
     ["算力资源", ["groupGpu", "gpu", "gpuFiles"]],
     ["管理", ["settings", "trash"]],
   ];
@@ -392,7 +406,7 @@ function renderRail() {
 }
 
 function renderTagDonut(tags) {
-  const palette = ["#205d49", "#8cab93", "#577986", "#ba893e", "#94655b", "#9d9a88"];
+  const palette = ["#b85937", "#d59970", "#6d827d", "#b18b49", "#926977", "#928b77"];
   const top = tags.slice(0, 6);
   const total = top.reduce((sum, tag) => sum + tag.count, 0) || 1;
   let offset = 25;
@@ -453,13 +467,13 @@ function renderTrendChart(rows, wide = false) {
   const tick = (i) => i === 0 || i === rows.length - 1 || (i % tickEvery === 0 && rows.length - 1 - i >= tickEvery / 2);
   const label = `${rows[0].date} 至 ${rows[rows.length-1].date} 的记录趋势；实线为全部记录，虚线为完成记录`;
   return `<svg class="record-trend-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeAttribute(label)}">
-    ${grid.map(ratio => {const y=bottom-ratio*(bottom-top);return `<line x1="${left}" y1="${y}" x2="${right}" y2="${y}" stroke="#e0e4da" stroke-width="1"/><text x="${left-7}" y="${y+3}" fill="#55675c" font-size="${wide ? 11 : 10}" text-anchor="end">${Math.round(max*ratio)}</text>`;}).join("")}
-    <polygon points="${points[0][0]},${bottom} ${totalLine} ${points[points.length-1][0]},${bottom}" fill="#dfede1" opacity=".65"/>
-    <polyline points="${totalLine}" fill="none" stroke="#24624e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-    <polyline points="${doneLine}" fill="none" stroke="#b88a48" stroke-width="1.7" stroke-dasharray="4 4" stroke-linecap="round"/>
-    ${points.filter((_,index) => tick(index)).map(([x,y]) => `<circle cx="${x}" cy="${y}" r="2.4" fill="#24624e"/>`).join("")}
+    ${grid.map(ratio => {const y=bottom-ratio*(bottom-top);return `<line x1="${left}" y1="${y}" x2="${right}" y2="${y}" stroke="#e5dfd5" stroke-width="1"/><text x="${left-7}" y="${y+3}" fill="#6a6055" font-size="${wide ? 11 : 10}" text-anchor="end">${Math.round(max*ratio)}</text>`;}).join("")}
+    <polygon points="${points[0][0]},${bottom} ${totalLine} ${points[points.length-1][0]},${bottom}" fill="#f6dfca" opacity=".65"/>
+    <polyline points="${totalLine}" fill="none" stroke="#ac4c2b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="${doneLine}" fill="none" stroke="#507770" stroke-width="1.7" stroke-dasharray="4 4" stroke-linecap="round"/>
+    ${points.filter((_,index) => tick(index)).map(([x,y]) => `<circle cx="${x}" cy="${y}" r="2.4" fill="#ac4c2b"/>`).join("")}
     ${rows.map((row, i) => `<rect x="${points[i][0] - (right-left)/Math.max(1,rows.length)/2}" y="${top}" width="${(right-left)/Math.max(1,rows.length)}" height="${bottom-top}" fill="transparent"><title>${escapeHtml(row.date)} · ${Number(row.total) || 0} 条记录 · 完成 ${Number(row.done) || 0} 条</title></rect>`).join("")}
-    ${rows.map((row,index) => tick(index) ? `<text x="${points[index][0]}" y="${height-6}" fill="#55675c" font-size="${wide ? 11 : 10}" text-anchor="${index===0 ? 'start' : index===rows.length-1 ? 'end' : 'middle'}">${escapeHtml(row.date.slice(5))}</text>` : "").join("")}
+    ${rows.map((row,index) => tick(index) ? `<text x="${points[index][0]}" y="${height-6}" fill="#6a6055" font-size="${wide ? 11 : 10}" text-anchor="${index===0 ? 'start' : index===rows.length-1 ? 'end' : 'middle'}">${escapeHtml(row.date.slice(5))}</text>` : "").join("")}
   </svg>`;
 }
 
@@ -476,9 +490,9 @@ let renderedView = "";
 
 function renderContent() {
   const titles = {
-    today: [state.selectedDate === today() ? "今日" : "日程", `${formatDate(state.selectedDate, { weekday: "long", year: "numeric", month: "long", day: "numeric" })}`],
-    agent: ["智能助手", "对话、资料与研究协作"],
-    calendar: ["日历", "按记录日期查看"],
+    today: [state.selectedDate === today() ? "今日" : "日程", `${formatDate(state.selectedDate, { year: "numeric", month: "long", day: "numeric" })} · ${formatDate(state.selectedDate, { weekday: "long" })}`],
+    agent: ["智能助手", ""],
+    calendar: ["日历", ""],
     inbox: ["收件箱", ""],
     todos: ["待办", ""],
     ideas: ["灵感", ""],
@@ -627,8 +641,10 @@ function updateTodayOverview(plan) {
   $("#dayOverviewTitle").textContent = state.selectedDate === today() ? "今日进展" : "当日进展";
   $("#dayRecordCount").textContent = String(dayEntries.length);
   $("#dayFocusCount").textContent = String(remaining.length);
-  $("#dayOverviewCount").innerHTML = `${finished}<span> / ${total}</span>`;
+  $("#dayOverviewCount").innerHTML = total ? `${finished}<span> / ${total}</span>` : "0";
+  $("#dayOverviewCount").classList.toggle("wide-count", total >= 10);
   const progress = $("#dayOverviewProgress");
+  progress.hidden = !total;
   progress.setAttribute("aria-valuenow", String(percent));
   progress.firstElementChild.style.width = `${percent}%`;
 }
@@ -646,12 +662,15 @@ function renderToday({ visible, dayEntries, focus } = getDailyPlan()) {
   const active = views.find(view => view.value === state.todaySection) || views[0];
   return `<div class="today-workspace span-2">
     <section class="panel today-page">
+      <div class="today-tools">
       <div class="workspace-tabs" role="tablist" aria-label="今日内容" data-ui-scroll="today-tabs">
         ${views.map(view => `<button type="button" role="tab" aria-selected="${active.value === view.value}" tabindex="${active.value === view.value ? 0 : -1}" aria-controls="todayPane" class="workspace-tab ${active.value === view.value ? "is-active" : ""}" data-today-section="${view.value}">${view.label}<span>${view.count}</span></button>`).join("")}
       </div>
+      ${active.target ? `<button class="text-button" data-view="${active.target}">${active.action}${icon("chevron-right")}</button>` : `<button class="text-button" data-date="${today()}">回到今天</button>`}
+      </div>
       ${renderActiveRecordFilter()}${renderBulkToolbar()}
       <div id="todayPane" class="today-pane" role="tabpanel" aria-label="${active.label}">
-        <div class="list-caption"><span>${active.limit && active.count > active.limit ? `显示最近 ${active.limit} 项` : `${active.count} 项`}</span>${active.target ? `<button class="text-button" data-view="${active.target}">${active.action}${icon("chevron-right")}</button>` : `<button class="text-button" data-date="${today()}">回到今天</button>`}</div>
+        ${active.limit && active.count > active.limit ? `<div class="list-caption">显示前 ${active.limit} 项</div>` : ""}
         <div class="${active.value === "timeline" ? "timeline" : "record-list"}">${active.items.length ? active.items.slice(0, active.limit || active.items.length).map(active.value === "timeline" ? timelineItem : entryRow).join("") : empty(active.empty)}</div>
       </div>
     </section>
@@ -824,7 +843,9 @@ function entryRow(entry) {
   const selected = state.selectedEntries.has(entry.id);
   const actionLabel = done ? "重新打开" : ({ todo: "标为完成", problem: "标为已解决" }[entry.type] || "标为已处理");
   const aging = agingProblemDays(entry);
-  const ownTypePage = {todos:"todo", ideas:"idea", problems:"problem"}[state.view];
+  const ownTypePage = state.view === "today" && !state.search.trim()
+    ? {focus:"todo", ideas:"idea", problems:"problem"}[state.todaySection]
+    : {todos:"todo", ideas:"idea", problems:"problem"}[state.view];
   const tags = entry.tags || [];
   const meta = [
     entry.priority && !["p2", "none"].includes(entry.priority) ? `<span class="entry-priority priority-${entry.priority}">${labels.priority[entry.priority]}</span>` : "",
@@ -948,7 +969,7 @@ function renderListWithBulk(items, emptyText) {
 }
 
 function typeColor(type) {
-  return { todo: "#226148", idea: "#ac7a36", problem: "#ac5649", log: "#537482" }[type] || "#8a929c";
+  return { todo: "#b55735", idea: "#ac7a36", problem: "#ac5649", log: "#537482" }[type] || "#8a929c";
 }
 
 function sortSmart(a, b) {

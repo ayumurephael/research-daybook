@@ -140,67 +140,85 @@ const quickFilters = {
   untagged: ["tag", "未加标签"],
 };
 
-const icons = {
-  home: `<path d="m3 10 9-7 9 7v10H3V10Zm6 10v-7h6v7"/>`,
-  drive: `<path d="m3 13 3-9h12l3 9"/><rect x="2.5" y="12" width="19" height="8" rx="2"/><path d="M6 16h.1M10 16h.1"/>`,
-  "more-horizontal": `<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>`,
-  "calendar-days": `<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/>`,
-  calendar: `<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 11h18"/>`,
-  inbox: `<path d="M4 4h16l-2 12H6L4 4Z"/><path d="M8 16a4 4 0 0 0 8 0"/>`,
-  "circle-check": `<circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/>`,
-  lightbulb: `<path d="M9 18h6"/><path d="M10 22h4"/><path d="M8 14a6 6 0 1 1 8 0c-.8.7-1.2 1.6-1.2 2.6H9.2c0-1-.4-1.9-1.2-2.6Z"/>`,
-  "triangle-alert": `<path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/>`,
-  chart: `<path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/>`,
-  settings: `<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.8 1.8 0 0 0 .36 1.98l.05.05a2 2 0 1 1-2.83 2.83l-.05-.05A1.8 1.8 0 0 0 15 19.4a1.8 1.8 0 0 0-1 .6 1.8 1.8 0 0 0-.4 1.1V21a2 2 0 1 1-4 0v-.07A1.8 1.8 0 0 0 8.6 19.4a1.8 1.8 0 0 0-1.98.36l-.05.05a2 2 0 1 1-2.83-2.83l.05-.05A1.8 1.8 0 0 0 4.6 15a1.8 1.8 0 0 0-.6-1 1.8 1.8 0 0 0-1.1-.4H3a2 2 0 1 1 0-4h.07A1.8 1.8 0 0 0 4.6 8.6a1.8 1.8 0 0 0-.36-1.98l-.05-.05a2 2 0 1 1 2.83-2.83l.05.05A1.8 1.8 0 0 0 9 4.6a1.8 1.8 0 0 0 1-.6 1.8 1.8 0 0 0 .4-1.1V3a2 2 0 1 1 4 0v.07A1.8 1.8 0 0 0 15.4 4.6a1.8 1.8 0 0 0 1.98-.36l.05-.05a2 2 0 1 1 2.83 2.83l-.05.05A1.8 1.8 0 0 0 19.4 9c.2.4.5.7.9 1h.7a2 2 0 1 1 0 4h-.07a1.8 1.8 0 0 0-1.53 1Z"/>`,
-  server: `<rect x="4" y="4" width="16" height="6" rx="2"/><rect x="4" y="14" width="16" height="6" rx="2"/><path d="M8 7h.01M8 17h.01M12 7h4M12 17h4"/>`,
-  activity: `<path d="M3 12h4l2.4-7 4.2 14 2.4-7h5"/><circle cx="12" cy="12" r="9"/>`,
-  user: `<path d="M19 21a7 7 0 0 0-14 0"/><circle cx="12" cy="8" r="4"/>`,
-  search: `<circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/>`,
-  bell: `<path d="M18 8a6 6 0 1 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/>`,
-  plus: `<path d="M12 5v14M5 12h14"/>`,
-  "chevron-left": `<path d="m15 18-6-6 6-6"/>`,
-  "chevron-right": `<path d="m9 18 6-6-6-6"/>`,
-  refresh: `<path d="M21 12a9 9 0 0 1-15.5 6.3L3 16"/><path d="M3 21v-5h5"/><path d="M3 12A9 9 0 0 1 18.5 5.7L21 8"/><path d="M21 3v5h-5"/>`,
-  sparkles: `<path d="M12 3 9.6 8.7 4 11l5.6 2.3L12 19l2.4-5.7L20 11l-5.6-2.3L12 3Z"/><path d="M5 3v4M3 5h4M19 17v4M17 19h4"/>`,
-  template: `<path d="M4 4h16v16H4z"/><path d="M4 9h16M9 4v16"/>`,
-  edit: `<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5Z"/>`,
-  archive: `<path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/>`,
-  check: `<path d="m5 12 4 4L19 6"/>`,
-  x: `<path d="M18 6 6 18M6 6l12 12"/>`,
-  flag: `<path d="M5 21V4h11l-1 4 1 4H5"/>`,
-  clock: `<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>`,
-  radio: `<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>`,
-  tag: `<path d="M20 12 12 20 4 12V4h8l8 8Z"/><path d="M8 8h.01"/>`,
-  pin: `<path d="m14 4 6 6-4 1-4 8-2-2 4-8 1-5Z"/><path d="m5 19 5-5"/>`,
-  download: `<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>`,
-  shield: `<path d="M12 3 20 6v5c0 5.2-3.3 8.5-8 10-4.7-1.5-8-4.8-8-10V6l8-3Z"/><path d="m9 12 2 2 4-5"/>`,
-  "arrow-up": `<path d="M12 19V5"/><path d="m6 11 6-6 6 6"/>`,
-  upload: `<path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 21h14"/>`,
-  trash: `<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 15H6L5 6"/><path d="M10 11v6M14 11v6"/>`,
-  notebook: `<path d="M6 3h12a2 2 0 0 1 2 2v16H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M8 3v18M11 8h5M11 12h5"/>`,
-  target: `<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>`,
-  minus: `<path d="M5 12h14"/>`,
-  undo: `<path d="M3 7v6h6"/><path d="M21 17a8 8 0 0 0-13.7-5.7L3 15"/>`,
-  restore: `<path d="M3 7h18"/><path d="M5 7l1 14h12l1-14"/><path d="M10 12h4"/><path d="M12 10v4"/>`,
-  folder: `<path d="M3 6h6l2 2h10v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>`,
-  file: `<path d="M6 3h8l4 4v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M14 3v5h5M8 12h6M8 16h6"/>`,
-  "file-plus": `<path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-7-6Z"/><path d="M13 3v6h7M12 12v6m-3-3h6"/>`,
-  "folder-plus": `<path d="M3 6h6l2 2h10v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M12 11v6m-3-3h6"/>`,
-  collapse: `<rect x="4" y="4" width="13" height="13" rx="2"/><path d="M8 10.5h5M9 21h10a2 2 0 0 0 2-2V9"/>`,
-  scissors: `<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="m8 8 12 12M8 16l12-12"/>`,
-  copy: `<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2"/>`,
-  clipboard: `<rect x="5" y="5" width="14" height="16" rx="2"/><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M9 12h6m-6 4h6"/>`,
-  "chevron-down": `<path d="m6 9 6 6 6-6"/>`,
-  link: `<path d="M10 13a5 5 0 0 0 7.1.1l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1"/><path d="M14 11a5 5 0 0 0-7.1-.1l-2 2A5 5 0 0 0 12 20l1.1-1.1"/>`,
-  image: `<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10.5" r="1.5"/><path d="m21 16-5-5L5 19"/>`,
-  code: `<path d="m8 9-4 3 4 3"/><path d="m16 9 4 3-4 3"/><path d="m14 5-4 14"/>`,
-  eye: `<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="3"/>`,
-  columns: `<rect x="3" y="4" width="8" height="16" rx="1"/><rect x="13" y="4" width="8" height="16" rx="1"/>`,
-  list: `<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/>`,
-};
+// A 24-unit drawing grid keeps small controls and larger navigation marks aligned.
+const icons = (() => {
+  const tint = 'fill="currentColor" fill-opacity="var(--icon-wash, .12)"';
+  const detail = 'stroke="var(--icon-detail, currentColor)"';
+  const dot = (x, y, r = 1.2) =>
+    `<circle cx="${x}" cy="${y}" r="${r}" fill="var(--icon-detail, currentColor)" stroke="none"/>`;
+  const file = `<path d="M13.7 2.75H7A2.25 2.25 0 0 0 4.75 5v14A2.25 2.25 0 0 0 7 21.25h10A2.25 2.25 0 0 0 19.25 19V8.3Z"/><path d="M13.5 3v3.75c0 1 .75 1.75 1.75 1.75H19" ${tint}/>`;
+  const folder = `<path d="M2.5 9V6.5a2.25 2.25 0 0 1 2.25-2.25h4.4c.65 0 1.1.2 1.55.65l1.8 1.85H19a2.5 2.5 0 0 1 2.5 2.5V11" ${tint}/><path d="M2.5 9.5h19v7.75a2.5 2.5 0 0 1-2.5 2.5H5a2.5 2.5 0 0 1-2.5-2.5Z"/>`;
+  const tray = '<path d="M4 16v2.25c0 1.1.9 2 2 2h12a2 2 0 0 0 2-2V16"/>';
+  return {
+    // Journal, assistant and research navigation
+    "calendar-days": `<path d="M2.5 16h19M6.75 20h10.5"/><path d="M6.75 16a5.25 5.25 0 0 1 10.5 0Z" ${detail} ${tint}/><path d="M12 3.25v3M4 7l2 2m14-2-2 2" ${detail}/>`,
+    sparkles: `<path d="M10.25 3.25C11.35 9.6 13.4 11.8 19 13c-5.6 1.2-7.65 3.4-8.75 9-1.1-5.6-3.15-7.8-8.5-9 5.35-1.2 7.4-3.4 8.5-9.75Z" ${tint}/><path d="M18.75 1.5c.53 2.63 1.35 3.47 4 4-2.65.53-3.47 1.37-4 4-.53-2.63-1.35-3.47-4-4 2.65-.53 3.47-1.37 4-4Z" fill="var(--icon-detail, currentColor)" stroke="none"/>`,
+    calendar: `<rect x="3" y="4.75" width="18" height="16.25" rx="2.75"/><path d="M7.5 2.75v4M16.5 2.75v4M3.25 10H20.5"/>${dot(8,14)}${dot(12,14)}${dot(16,14)}${dot(8,17.5)}${dot(12,17.5)}`,
+    inbox: `<path d="m2.5 13 3-7.4A2 2 0 0 1 7.35 4.25h9.3a2 2 0 0 1 1.85 1.35l3 7.4"/><path d="M2.5 13h5.75a3.85 3.85 0 0 0 7.5 0h5.75v4.25A2.75 2.75 0 0 1 18.75 20H5.25a2.75 2.75 0 0 1-2.75-2.75Z" ${tint}/>`,
+    "circle-check": `<circle cx="12" cy="12" r="9.25"/><path d="m7.75 12.2 2.9 2.9 5.95-6.2" ${detail} stroke-width="1.9"/>`,
+    lightbulb: `<path d="M9 17.5c0-1.6-.6-2.35-1.85-3.6a6.75 6.75 0 1 1 9.7 0C15.6 15.15 15 15.9 15 17.5Z" ${tint}/><path d="m10 9 2 2 2-2m-2 2v6.25M10 21h4" ${detail}/>`,
+    "triangle-alert": `<path d="M10.2 4.5a2.07 2.07 0 0 1 3.6 0l7.45 12.9a2 2 0 0 1-1.76 3.1H4.51a2 2 0 0 1-1.76-3.1Z"/><path d="M12 9v4.3" ${detail}/>${dot(12,16.6)}`,
+    chart: `<path d="M3.5 4.25v13.5c0 1.1.9 2 2 2H21"/><path d="M8 15.5v-4m5 4V5m5 10.5V8.25" stroke-width="2.3" ${detail}/>`,
+    notebook: `<path d="M12 6.25c-2.6-1.6-6.35-2.1-9.5-1.5V18c3.2-.6 6.9-.1 9.5 1.5 2.6-1.6 6.3-2.1 9.5-1.5V4.75c-3.15-.6-6.9-.1-9.5 1.5Zm0 0V19"/><path d="M6 9q1.45 0 2.5.4M6 12.5q1.45 0 2.5.4" ${detail}/>`,
+    columns: `<rect x="3" y="4" width="18" height="16" rx="2.75"/><path d="M10.25 4.25v15.5" ${detail}/><path d="M10 4H5.75A2.75 2.75 0 0 0 3 6.75v10.5A2.75 2.75 0 0 0 5.75 20H10Z" stroke="none" ${tint}/><path d="M14 9h3.25M14 13h2"/>`,
+    server: `<rect x="2.75" y="3.5" width="18.5" height="6.75" rx="2.25"/><rect x="2.75" y="13.75" width="18.5" height="6.75" rx="2.25"/>${dot(7,6.875)}${dot(7,17.125)}<path d="M13.5 6.875h3.75M13.5 17.125h3.75"/>`,
+    folder,
+    settings: `<path d="M3 7.25h3.5m5 0H21M3 16.75h9.5m5 0H21"/><g ${detail} ${tint}><circle cx="9" cy="7.25" r="2.75"/><circle cx="15" cy="16.75" r="2.75"/></g>`,
+    trash: `<path d="M3 6.25h18M8.5 6V4.75c0-1.1.9-2 2-2h3a2 2 0 0 1 2 2V6M5 6.5l1 12.35a2.5 2.5 0 0 0 2.5 2.4h7a2.5 2.5 0 0 0 2.5-2.4L19 6.5"/><path d="m9.5 10.25.35 7m4.65-7-.35 7" ${detail}/>`,
+
+    // Filters, metadata and record actions
+    home: `<path d="m2.5 10.25 8-6.25a2.4 2.4 0 0 1 3 0l8 6.25M5 8.5v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-10"/><path d="M9.5 20.25V15a2.5 2.5 0 0 1 5 0v5.25" ${tint}/>`,
+    activity: `<path d="M2 12h4.5l2.75-8 5.25 16 3-8H22"/>`,
+    user: `<circle cx="12" cy="7.5" r="4.5" ${tint}/><path d="M4 20.5a8.65 8.65 0 0 1 16 0"/>`,
+    search: `<circle cx="10.5" cy="10.5" r="7.25"/><path d="m15.75 15.75 5 5" stroke-width="2"/>`,
+    bell: `<path d="M12 2v1.75M6 10a6 6 0 0 1 12 0c0 2.6.8 4.15 2 5.9.55.8.05 1.85-.85 1.85H4.85c-.9 0-1.4-1.05-.85-1.85C5.2 14.15 6 12.6 6 10Z"/><path d="M9.75 20.75a3.15 3.15 0 0 0 4.5 0" ${detail}/>`,
+    flag: `<path d="M5 21.5V4"/><path d="M5 4c5.5-4 9 3 15-.5l-2 5 2 5c-6 3.5-9.5-3.5-15 .5Z" ${tint}/>`,
+    clock: `<circle cx="12" cy="12" r="9.25"/><path d="M12 6.75V12l3.75 2.5" ${detail}/>`,
+    radio: `<circle cx="12" cy="12" r="8.5"/>${dot(12,12,3.25)}`,
+    tag: `<path d="M4.75 3.25h6.65a2 2 0 0 1 1.41.58l7.35 7.35a2.1 2.1 0 0 1 0 3l-6 6a2.1 2.1 0 0 1-3 0l-7.33-7.35a2 2 0 0 1-.58-1.41V4.75a1.5 1.5 0 0 1 1.5-1.5Z"/>${dot(8,8,1.55)}`,
+    pin: `<path d="m14 2.75 7.25 7.25m-8.75 9.25L4.75 11.5l5.5-1.75 5-5.5 4.5 4.5-5.5 5Z" ${tint}/><path d="m8.5 15.5-5.25 5.25"/>`,
+    template: `<rect x="3" y="3.5" width="18" height="17" rx="2.5"/><path d="M3.25 9.25h17.5M10 9.5v10.75"/><path d="M3.75 8.75V6a1.75 1.75 0 0 1 1.75-1.75h13A1.75 1.75 0 0 1 20.25 6v2.75Z" stroke="none" ${tint}/>`,
+    edit: `<path d="m4.5 15.5 11.7-11.7a2.88 2.88 0 0 1 4 4L8.5 19.5l-5.5 1.5ZM14 6l4 4M4.75 15.5l3.75 3.75"/><path d="M13 20.75h7.5" ${detail}/>`,
+    archive: `<rect x="2.5" y="3.5" width="19" height="5" rx="1.5" ${tint}/><path d="M4.5 8.5V18a2.5 2.5 0 0 0 2.5 2.5h10a2.5 2.5 0 0 0 2.5-2.5V8.5M9.5 13h5"/>`,
+    shield: `<path d="M12 2.5c2.5 1.6 5.2 2.7 8 3.25v5.1c0 4.9-3.1 8.8-8 10.65-4.9-1.85-8-5.75-8-10.65v-5.1c2.8-.55 5.5-1.65 8-3.25Z"/><path d="m8.75 12 2.1 2.1 4.65-4.6" ${detail}/>`,
+    target: `<circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="5.25"/>${dot(12,12,1.75)}`,
+    undo: `<path d="M8.75 4.25 3 10l5.75 5.75M3.5 10h11.75a5.25 5.25 0 0 1 0 10.5H12"/>`,
+    restore: `<path d="M3.25 9A9 9 0 1 1 4 16M3.25 3.75V9H8.5"/><path d="M12 7.25v5l3.25 2.25" ${detail}/>`,
+
+    // Directional and toolbar marks
+    "more-horizontal": `${dot(5,12,1.6)}${dot(12,12,1.6)}${dot(19,12,1.6)}`,
+    plus: '<path d="M12 4.5v15M4.5 12h15"/>',
+    minus: '<path d="M4.5 12h15"/>',
+    check: '<path d="m4.5 12.25 4.75 4.8 10.25-10.3" stroke-width="2.1"/>',
+    x: '<path d="m5.75 5.75 12.5 12.5m0-12.5-12.5 12.5"/>',
+    "chevron-left": '<path d="m14.75 5.5-6.5 6.5 6.5 6.5"/>',
+    "chevron-right": '<path d="m9.25 5.5 6.5 6.5-6.5 6.5"/>',
+    "chevron-down": '<path d="m5.5 9.25 6.5 6.5 6.5-6.5"/>',
+    "arrow-up": '<path d="M12 20V4M5.5 10.5 12 4l6.5 6.5" stroke-width="2"/>',
+    refresh: '<path d="M3.25 10a9 9 0 0 1 15.2-4.25l2.3 2.5M15.5 8.25h5.25V3M20.75 14a9 9 0 0 1-15.2 4.25l-2.3-2.5M8.5 15.75H3.25V21"/>',
+    list: `<path d="M8.5 5.75h12M8.5 12h12M8.5 18.25h12"/>${dot(4,5.75,1.3)}${dot(4,12,1.3)}${dot(4,18.25,1.3)}`,
+
+    // Remote files and editing
+    drive: `<path d="m2.75 13.75 2.5-8a2.25 2.25 0 0 1 2.15-1.5h9.2c1 0 1.8.55 2.15 1.5l2.5 8"/><rect x="2.5" y="12" width="19" height="7.75" rx="2.5" ${tint}/>${dot(7,16)}${dot(10.75,16)}`,
+    download: `${tray}<path d="M12 3v12M7.5 10.5 12 15l4.5-4.5" ${detail}/>`,
+    upload: `${tray}<path d="M12 15V3M7.5 7.5 12 3l4.5 4.5" ${detail}/>`,
+    file: `${file}<path d="M8.75 12.5h6.5M8.75 16.5h4.5"/>`,
+    "file-plus": `${file}<path d="M12 11.75v6m-3-3h6" ${detail}/>`,
+    "folder-plus": `${folder}<path d="M12 12.5V17m-2.25-2.25h4.5" ${detail}/>`,
+    collapse: `<rect x="3" y="3" width="13.5" height="13.5" rx="2.25"/><path d="M7 9.75h5.5M8 21h10.5a2.5 2.5 0 0 0 2.5-2.5V8"/>`,
+    scissors: `<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="m8.25 8 12.5 11.25M8.25 16 20.75 4.75"/>`,
+    copy: `<path d="M4.75 15.75A2.25 2.25 0 0 1 2.75 13.5V5A2.25 2.25 0 0 1 5 2.75h8.5A2.25 2.25 0 0 1 15.75 5"/><rect x="8" y="8" width="13.25" height="13.25" rx="2.5" ${tint}/>`,
+    clipboard: `<rect x="8.5" y="2.5" width="7" height="4.5" rx="1.65" ${tint}/><path d="M8 4.75H7A2.25 2.25 0 0 0 4.75 7v12A2.25 2.25 0 0 0 7 21.25h10A2.25 2.25 0 0 0 19.25 19V7A2.25 2.25 0 0 0 17 4.75h-1M9 11.75h6M9 16h4"/>`,
+    link: '<path d="m9 15 6-6m-4.25-1.5 3-3a4.25 4.25 0 0 1 6 6l-3 3m-3.5 3-3 3a4.25 4.25 0 0 1-6-6l3-3"/>',
+    image: `<rect x="2.75" y="4.25" width="18.5" height="15.5" rx="2.5"/>${dot(8,9.5,1.8)}<path d="m5 19.5 8.25-8a2 2 0 0 1 2.75 0l5 4.75"/>`,
+    code: `<path d="m6.75 7.75-4.5 4.25 4.5 4.25m10.5-8.5 4.5 4.25-4.5 4.25"/><path d="m14 4-4 16" ${detail}/>`,
+    eye: `<path d="M1.75 12C4.5 7.5 8 5.25 12 5.25S19.5 7.5 22.25 12C19.5 16.5 16 18.75 12 18.75S4.5 16.5 1.75 12Z"/><circle cx="12" cy="12" r="3" ${tint}/>`,
+  };
+})();
 
 function icon(name) {
-  return `<span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24">${icons[name] || icons.radio}</svg></span>`;
+  const key = typeof name === "string" && Object.hasOwn(icons, name) ? name : "radio";
+  return `<span class="icon" data-icon="${key}" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false">${icons[key]}</svg></span>`;
 }
 
 function autoResizeTextarea(textarea) {

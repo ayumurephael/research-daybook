@@ -184,18 +184,17 @@ Group GPU 使用个人密钥和实际 SFTP 登录目录。个人主目录支持�
 
 ### 界面、字体和交互
 
-界面采用暖白底色、深绿选中态和衬线标题。字体随项目保存在 `static/vendor/`，无需安装系统字体或连接外部字体服务。中文字体按页面用到的字符分片加载。
+全站采用奶油白底色、炭黑文字和陶土橙重点色。「今日」用书桌线稿搭配一周日历，智能助手在新会话中展示望远镜线稿。GPU 显存条仍用柔和的红色表示已用、绿色表示可用，数值同时标出已用量、总量和可用量。
 
 | 场景 | 中文 | 英文及数字 |
 | --- | --- | --- |
-| 正文、导航、表格、输入框 | [Noto Sans SC](static/vendor/noto-sans-sc/OFL.txt) | [Source Sans 3](static/vendor/source-sans-3/LICENSE.md) |
-| 标题与重点数字 | [Noto Serif SC](static/vendor/noto-serif-sc/LICENSE) | [Source Serif 4](static/vendor/source-serif-4/LICENSE.md) |
-| 代码、文件名、终端 | Noto Sans SC | [JetBrains Mono](static/vendor/jetbrains-mono/OFL.txt) |
+| 标题、正文、助手、表格和文件名 | [Noto Serif SC](static/vendor/noto-serif-sc/LICENSE) | 本机 Anthropic Serif，未安装时使用 [Source Serif 4](static/vendor/source-serif-4/LICENSE.md) |
+| 代码、终端 | [Noto Sans SC](static/vendor/noto-sans-sc/OFL.txt) | [JetBrains Mono](static/vendor/jetbrains-mono/OFL.txt) |
 
-表中的链接指向对应的 SIL Open Font License 1.1。新增的字体文件来自 [Fontsource 的 Noto Sans SC](https://fontsource.org/fonts/noto-sans-sc)（`@fontsource-variable/noto-sans-sc` 5.3.2）和 Adobe 发布的 [Source Sans](https://github.com/adobe-fonts/source-sans/tree/release/WOFF2/VF)、[Source Serif](https://github.com/adobe-fonts/source-serif/tree/release/WOFF2/VAR)。重新分发时请保留各字体的版权与许可文件。
+浏览器只在本机查找 Anthropic Serif。项目不包含该字体文件，也不需要安装它。其余字体从 `static/vendor/` 离线加载，中文按使用的字符分片加载。随项目分发的字体采用 SIL Open Font License 1.1，重新分发时请保留版权和许可文件，包括 [Source Sans 3](static/vendor/source-sans-3/LICENSE.md) 的许可。
 
 - “今日”展示当日进展和一周记录。点击日期切换当天内容，箭头切换周次，点击“今天”返回。`Alt + Q` 打开快速记录，`Ctrl + K` 定位搜索框。
-- 侧栏可以拖动调宽或收起。长页支持返回顶部，助手会话可以回到最新消息。快捷提问追加到已有草稿，发送前仍可编辑。
+- 侧栏可以拖动调宽或收起。长页支持返回顶部，助手会话可以回到最新消息。快捷提问追加到已有草稿，发送前仍可编辑。打开“历史会话”后，输入标题关键词并按 `Enter` 搜索，点击结果切换对话，按 `Esc` 收起搜索框。
 - 下拉菜单支持方向键、`Home`、`End` 和 `Esc`。系统启用减少动态效果时，页面会简化过渡和滚动动画。
 
 ### 后台监控与通知
@@ -260,7 +259,7 @@ research-daybook/
 └─ .venv/                   本机依赖环境
 ```
 
-前端脚本和样式按 `static/index.html` 中的顺序加载。`static/css/fonts.css` 声明西文字体，`static/css/variables.css` 统一设置字体组合、色彩和间距，`interface.css` 统一主要页面，`ie_devices.css` 和 `ie_code.css` 补充设备和代码编辑视图。后端按日程数据、助手和监控划分，根目录入口供启动脚本使用。
+前端脚本和样式按 `static/index.html` 中的顺序加载。`static/css/fonts.css` 和 `reading_fonts.css` 声明本地字体，`variables.css` 设置色彩、字体和间距，`interface.css` 负责页面布局，`ie_devices.css` 和 `ie_code.css` 补充设备与代码视图，`reading.css` 统一排版及窄屏适配。后端按日程数据、助手和监控划分，根目录入口供启动脚本使用。
 
 此目录已按日常运行用途精简：移除测试用例、测试依赖清单、测试脚本、旧验收日志/截图和重复文档；有用说明汇总到本 README。正式数据、现有备份、运行依赖和本地第三方许可保留。
 
