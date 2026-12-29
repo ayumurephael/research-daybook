@@ -227,7 +227,7 @@ kbd, .rf-menu kbd { font-family: var(--font); font-size: 12px; line-height: 1.4;
 .agent-operation-details[open] > summary span:first-child::after { transform: rotate(225deg); margin-bottom: 0; }
 .agent-message-meta { font-family: var(--font); letter-spacing: normal; font-size: 13px; }
 .agent-message-meta span:first-child { color: var(--ink); font-weight: 650; font-size: 15px; }
-.agent-message.assistant .agent-message-meta span:first-child::before { content:""; display:inline-block; width: 20px; height: 20px; background: url("/book.svg") center / contain no-repeat; margin-right: 8px; vertical-align: middle; }
+.agent-message.assistant .agent-message-meta span:first-child::before { content:""; display:inline-block; width: 20px; height: 20px; background: url("/images/book.svg") center / contain no-repeat; margin-right: 8px; vertical-align: middle; }
 .agent-message.user .agent-message-content { background: #eeeae1; border: 0; border-radius: 17px; font-size: 16px; padding: 12px 18px; }
 .agent-message.assistant .agent-message-content { font-size: 17px; line-height: 1.9; }
 .agent-message-content.markdown-body :where(h2,h3) { margin-top: 1.25em; }

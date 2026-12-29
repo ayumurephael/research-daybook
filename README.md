@@ -246,16 +246,18 @@ research-daybook/
 │  ├─ notifications.py      Windows 通知
 │  ├─ time_utils.py         共享日期时间工具
 │  ├─ ai/                   模型、对话、工具、检索、附件、搜索
-│  └─ monitors/             院系/组内监控、凭据、指纹与状态判定
+│  └─ monitors/             GPU 监控、SSH、远程目录、文件操作与终端
 ├─ static/
 │  ├─ index.html            页面入口
-│  ├─ js/                   日程本、助手、GPU 与公共交互
-│  ├─ css/                  按主题拆分的样式
-│  └─ vendor/               本地字体、Markdown、数学库与许可
+│  ├─ js/                   按功能组织的脚本
+│  ├─ css/                  基础样式、工作区与功能样式
+│  ├─ images/               网页插画、站点与托盘图标
+│  ├─ tools/                可下载的组内 GPU 任务采样脚本
+│  └─ vendor/               离线字体、第三方库与许可
 ├─ tools/                   安装、快捷方式、启停、key 设置与自启管理脚本
 ├─ data/
 │  ├─ daybook.sqlite3       正式数据库
-│  ├─ ie-file-roots.json   可选的远程目录配置
+│  ├─ ie-file-roots.json    可选的远程目录配置
 │  ├─ assets/               日程本图片和资源
 │  ├─ uploads/              助手原始上传
 │  ├─ backups/              数据库、源码及恢复前备份
@@ -264,9 +266,18 @@ research-daybook/
 └─ .venv/                   本机依赖环境
 ```
 
-前端脚本和样式按 `static/index.html` 中的顺序加载。`static/css/fonts.css` 和 `reading_fonts.css` 声明本地字体，`variables.css` 设置色彩、字体和间距，`interface.css` 负责页面布局，`ie_devices.css` 和 `ie_code.css` 补充设备与代码视图，`reading.css` 统一排版及窄屏适配，`inputs.css` 和 `static/js/inputs.js` 负责输入控件的样式、中文输入处理和搜索清空。后端按日程数据、助手和监控划分，根目录入口供启动脚本使用。
+前端脚本放在 [static/js/](static/js/)，样式放在 [static/css/](static/css/)。下表列出了各项功能对应的子目录。
 
-此目录已按日常运行用途精简：移除测试用例、测试依赖清单、测试脚本、旧验收日志/截图和重复文档；有用说明汇总到本 README。正式数据、现有备份、运行依赖和本地第三方许可保留。
+| 功能 | 脚本目录 | 样式目录 | 主要内容 |
+| --- | --- | --- | --- |
+| 公共组件 | `core/` | `core/` | 入口、Markdown 渲染、输入控件、字体与配色 |
+| 工作区 | `workspace/` | `workspace/` | 导航、分栏拖动、阅读排版和窄屏适配 |
+| 日程本 | `daybook/` | `workspace/` | 日程记录、日历与复盘，共用工作区样式 |
+| 智能助手 | `assistant/` | `assistant/` | 对话、附件与操作确认 |
+| GPU 监控 | `gpu/` | `gpu/` | 院系与组内设备、任务及图表 |
+| 远程文件 | `files/` | `files/` | 目录、文件操作、编辑器与终端 |
+
+直接修改源文件即可，无需打包。浏览器按 [页面入口](static/index.html) 中的顺序加载样式和脚本。调整加载顺序前请检查共享函数和样式覆盖关系。[远程编辑器](static/js/files/ie_code_surface.js) 会按需加载 [语法高亮 Worker](static/js/files/ie_code_worker.js)。更换 [托盘图标](static/images/book.ico) 的路径时，需要同时更新 `desktop.pyw` 和 `tools/daybook_shortcuts.ps1`，再重新生成快捷方式。
 
 ## 常见问题
 

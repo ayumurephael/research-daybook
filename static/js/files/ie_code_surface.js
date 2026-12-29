@@ -22,7 +22,7 @@
     queue.delete(surface);
     if (surface.disposed || revision !== surface.revision) { startNext(); return; }
     if (!worker) {
-      try { worker = new Worker("/js/ie_code_worker.js"); }
+      try { worker = new Worker("/js/files/ie_code_worker.js"); }
       catch { queue.clear(); return; }
       worker.onmessage = event => complete(event.data.lines);
       worker.onerror = event => { event.preventDefault(); restart(); };

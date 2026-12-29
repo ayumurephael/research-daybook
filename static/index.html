@@ -6,29 +6,29 @@
     <meta name="color-scheme" content="light" />
     <meta name="theme-color" content="#faf9f5" />
     <title>Research Daybook</title>
-    <link rel="icon" href="/book.svg" />
-    <link rel="stylesheet" href="/css/fonts.css" data-preview-fonts />
+    <link rel="icon" href="/images/book.svg" />
+    <link rel="stylesheet" href="/css/core/fonts.css" data-preview-fonts />
     <link rel="stylesheet" href="/vendor/noto-sans-sc/wght.css" data-preview-fonts />
     <link rel="stylesheet" href="/vendor/noto-serif-sc/wght.css" data-preview-fonts />
-    <link rel="stylesheet" href="/css/reading_fonts.css" data-preview-fonts />
-    <link rel="stylesheet" href="/css/variables.css" />
-    <link rel="stylesheet" href="/css/agent.css" />
-    <link rel="stylesheet" href="/css/base.css" />
-    <link rel="stylesheet" href="/css/ie_gpu.css" />
-    <link rel="stylesheet" href="/css/group_gpu.css" />
-    <link rel="stylesheet" href="/css/responsive.css" />
-    <link rel="stylesheet" href="/css/enhancements.css" />
-    <link rel="stylesheet" href="/css/refinements.css" />
-    <link rel="stylesheet" href="/css/workspace.css" />
-    <link rel="stylesheet" href="/css/gpu_observatory.css" />
-    <link rel="stylesheet" href="/css/ie_files.css" />
-    <link rel="stylesheet" href="/css/ie_file_workspace.css" />
-    <link rel="stylesheet" href="/css/layout_polish.css" />
-    <link rel="stylesheet" href="/css/interface.css" />
-    <link rel="stylesheet" href="/css/ie_devices.css" />
-    <link rel="stylesheet" href="/css/ie_code.css" />
-    <link rel="stylesheet" href="/css/reading.css" />
-    <link rel="stylesheet" href="/css/inputs.css" />
+    <link rel="stylesheet" href="/css/core/reading_fonts.css" data-preview-fonts />
+    <link rel="stylesheet" href="/css/core/variables.css" />
+    <link rel="stylesheet" href="/css/assistant/agent.css" />
+    <link rel="stylesheet" href="/css/core/base.css" />
+    <link rel="stylesheet" href="/css/gpu/ie_gpu.css" />
+    <link rel="stylesheet" href="/css/gpu/group_gpu.css" />
+    <link rel="stylesheet" href="/css/workspace/responsive.css" />
+    <link rel="stylesheet" href="/css/workspace/enhancements.css" />
+    <link rel="stylesheet" href="/css/workspace/refinements.css" />
+    <link rel="stylesheet" href="/css/workspace/workspace.css" />
+    <link rel="stylesheet" href="/css/gpu/gpu_observatory.css" />
+    <link rel="stylesheet" href="/css/files/ie_files.css" />
+    <link rel="stylesheet" href="/css/files/ie_file_workspace.css" />
+    <link rel="stylesheet" href="/css/workspace/layout_polish.css" />
+    <link rel="stylesheet" href="/css/workspace/interface.css" />
+    <link rel="stylesheet" href="/css/gpu/ie_devices.css" />
+    <link rel="stylesheet" href="/css/files/ie_code.css" />
+    <link rel="stylesheet" href="/css/workspace/reading.css" />
+    <link rel="stylesheet" href="/css/core/inputs.css" />
   </head>
   <body>
 
@@ -40,7 +40,7 @@
       <aside id="daybookNavigation" class="sidebar" aria-label="主导航">
         <div class="sidebar-header">
           <div class="brand">
-            <img class="brand-mark" src="/book.svg" width="38" height="38" alt="" />
+            <img class="brand-mark" src="/images/book.svg" width="38" height="38" alt="" />
             <div><strong title="Research Daybook">Research Daybook</strong><span>科研日程本</span></div>
           </div>
           <button type="button" class="sidebar-toggle" id="navigationToggle" aria-expanded="false" aria-controls="sidebarBody">栏目</button>
@@ -89,7 +89,7 @@
         <div id="todayOverview" class="daily-overview-wrap hidden">
           <section class="day-overview" aria-labelledby="dayOverviewTitle">
             <div class="day-summary">
-              <img class="day-plate" src="/study.svg" alt="" width="300" height="210" />
+              <img class="day-plate" src="/images/study.svg" alt="" width="300" height="210" />
               <h2 id="dayOverviewTitle">当日进展</h2>
               <div class="day-numbers">
                 <div class="day-stat"><span>当日记录</span><strong id="dayRecordCount">0</strong></div>
@@ -267,26 +267,26 @@
     </dialog>
 
     <script src="/vendor/markdown-it.min.js"></script>
-    <script src="/js/common.js" defer></script>
-    <script src="/js/inputs.js" defer></script>
-    <script src="/js/markdown.js" defer></script>
-    <script src="/js/daybook.js" defer></script>
-    <script src="/js/ie_gpu.js" defer></script>
-    <script src="/js/gpu_charts.js" defer></script>
-    <script src="/js/ie_gpu_views.js" defer></script>
+    <script src="/js/core/common.js" defer></script>
+    <script src="/js/core/inputs.js" defer></script>
+    <script src="/js/core/markdown.js" defer></script>
+    <script src="/js/daybook/daybook.js" defer></script>
+    <script src="/js/gpu/ie_gpu.js" defer></script>
+    <script src="/js/gpu/gpu_charts.js" defer></script>
+    <script src="/js/gpu/ie_gpu_views.js" defer></script>
     <script src="/vendor/seti/theme.js" defer></script>
-    <script src="/js/ie_file_types.js" defer></script>
-    <script src="/js/ie_code_surface.js" defer></script>
-    <script src="/js/ie_file_editor.js" defer></script>
-    <script src="/js/ie_file_terminal.js" defer></script>
-    <script src="/js/ie_file_actions.js" defer></script>
-    <script src="/js/ie_file_deletions.js" defer></script>
-    <script src="/js/panel_resize.js" defer></script>
-    <script src="/js/ie_files.js" defer></script>
-    <script src="/js/group_gpu.js" defer></script>
-    <script src="/js/agent.js" defer></script>
-    <script src="/js/ui_selects.js" defer></script>
-    <script src="/js/workspace.js" defer></script>
-    <script src="/js/main.js" defer></script>
+    <script src="/js/files/ie_file_types.js" defer></script>
+    <script src="/js/files/ie_code_surface.js" defer></script>
+    <script src="/js/files/ie_file_editor.js" defer></script>
+    <script src="/js/files/ie_file_terminal.js" defer></script>
+    <script src="/js/files/ie_file_actions.js" defer></script>
+    <script src="/js/files/ie_file_deletions.js" defer></script>
+    <script src="/js/workspace/panel_resize.js" defer></script>
+    <script src="/js/files/ie_files.js" defer></script>
+    <script src="/js/gpu/group_gpu.js" defer></script>
+    <script src="/js/assistant/agent.js" defer></script>
+    <script src="/js/core/ui_selects.js" defer></script>
+    <script src="/js/workspace/workspace.js" defer></script>
+    <script src="/js/core/main.js" defer></script>
   </body>
 </html>

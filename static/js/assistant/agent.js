@@ -348,7 +348,7 @@ function renderAgent() {
         <button type="button" class="ghost-button" id="agentNewConversation" ${state.agent.sending ? "disabled" : ""}>${icon("plus")}新会话</button></div>`}
       </header>
       ${!hasChat ? `<div class="agent-welcome">
-        <img src="/observatory.svg" alt="" width="240" height="126" />
+        <img src="/images/observatory.svg" alt="" width="240" height="126" />
         <h3>今天想探讨什么？</h3>
       </div>` : ""}
       <div class="agent-transcript" id="agentTranscript" ${hasChat ? "" : "hidden"}>

@@ -162,7 +162,7 @@ def run_tray(port, handle, no_browser):
         if not kernel.SetEvent(handle):
             raise ctypes.WinError()
 
-    image = Image.open(ROOT / "static" / "book.ico")
+    image = Image.open(ROOT / "static" / "images" / "book.ico")
     menu = pystray.Menu(
         pystray.MenuItem("打开科研日程本", launch_browser, default=True),
         pystray.Menu.SEPARATOR,
