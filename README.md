@@ -4,21 +4,20 @@
 
 ## 快速开始
 
-克隆仓库后，在项目根目录打开 PowerShell。首次使用请先按下方步骤安装依赖。
+首次使用请先在项目根目录按下方步骤安装运行环境和快捷方式。安装完成后，日常使用无需打开终端。
 
-- 双击 `run_daybook.bat`：后台启动服务并打开页面；重复启动会复用本项目的服务。
-- 双击 `stop_daybook.bat`：停止服务。
-- 页面地址：<http://127.0.0.1:8765>；智能助手：<http://127.0.0.1:8765/#agent>。
+1. 双击桌面上的 **科研日程本**，或在 Windows 开始菜单搜索同名应用。它会在当前用户会话中启动托盘服务并用默认浏览器打开日程本。再次点击可打开网页，复用同一个服务。
+2. 关掉网页后，服务和 GPU 后台监控仍在运行。点击任务栏右侧的书本图标可重新打开，图标也可能在 **显示隐藏的图标** 中。普通待办和复盘提醒仍需打开网页。
+3. 需要完全退出时，先保存远程文件、结束网页终端中的工作并等待助手回复完成，再右键书本图标选择 **退出日程本**。服务和 GPU 监控会停止。下次登录 Windows 时默认不会自启。
 
-当前仅开放本机访问，无需前端构建、Node 服务或激活虚拟环境。
+默认页面为 <http://127.0.0.1:8765/>，助手为 <http://127.0.0.1:8765/#agent>。书签只能访问已运行的服务。快捷方式会读取 `.env.local` 中设置的 `DAYBOOK_PORT`。本机服务只监听回环地址，日程、附件和凭据继续保留在本机。
 
-前台运行并查看日志：
+### 其他启停方式
 
-```powershell
-.\tools\start_daybook.ps1 -Foreground
-```
-
-后台日志位于 `.runtime/daybook.log` 与 `.runtime/daybook-error.log`。
+- `run_daybook.bat` 可以启动同一个托盘服务，命令窗口会在启动后关闭。`stop_daybook.bat` 可在托盘图标不易找到时退出服务。
+- 在项目目录运行 `.\tools\start_daybook.ps1 -NoBrowser` 只启动托盘。诊断问题可在停止托盘后运行 `.\tools\start_daybook.ps1 -Foreground`，此时需要保留前台窗口，按 `Ctrl + C` 停止。
+- 运行日志保存在 `.runtime/daybook.log` 和 `.runtime/daybook-error.log`。单个文件超过 5 MiB 时，下次启动会保留一份旧日志。
+- 仅需按需启动时，无须注册计划任务。若旧版曾配置过登录自启，请先在任务计划程序中核对并禁用本项目的 `ResearchDaybook` 任务，注销再登录后使用快捷方式。只有希望恢复登录自启的用户才需要执行 `.\tools\register_startup_task.ps1`。
 
 ## 安装与配置
 
@@ -26,7 +25,10 @@
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\setup_daybook.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\daybook_shortcuts.ps1
 ```
+
+快捷方式使用本项目的 `.venv\Scripts\pythonw.exe`，不依赖系统的 `.pyw` 文件关联。重新运行第二条命令可修复快捷方式。加 `-Remove` 只移除本项目创建的两个快捷方式，保留数据与运行环境。若要移动项目，先退出并移除快捷方式，移动后重新创建虚拟环境及快捷方式。
 
 安装脚本只安装 `requirements.txt` 中的运行依赖。启动器会跳过 WindowsApps 的 Python 占位程序；可通过 `DAYBOOK_PYTHON` 指定真实解释器：
 
@@ -227,9 +229,10 @@ API key、GPU 密码和 SSH 私钥不进入数据导出。完整备份文件请�
 ```text
 research-daybook/
 ├─ README.md                 使用、配置与目录说明
-├─ app.py                    统一启动入口
+├─ desktop.pyw               Windows 托盘与按需启动入口
+├─ app.py                    前台调试入口
 ├─ run_daybook.bat           后台启动并打开页面
-├─ stop_daybook.bat          停止服务
+├─ stop_daybook.bat          通知本项目的托盘服务退出
 ├─ requirements.txt         Python 运行依赖
 ├─ .env.example             空白配置示例
 ├─ .env.local               本机配置
@@ -249,7 +252,7 @@ research-daybook/
 │  ├─ js/                   日程本、助手、GPU 与公共交互
 │  ├─ css/                  按主题拆分的样式
 │  └─ vendor/               本地字体、Markdown、数学库与许可
-├─ tools/                   安装、启停、key 设置、自启管理脚本
+├─ tools/                   安装、快捷方式、启停、key 设置与自启管理脚本
 ├─ data/
 │  ├─ daybook.sqlite3       正式数据库
 │  ├─ ie-file-roots.json   可选的远程目录配置

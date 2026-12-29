@@ -178,6 +178,10 @@ class ResearchAgentService(ChatMixin, ToolMixin):
         self._inflight = set()
 
     # Public API -------------------------------------------------------------
+    @property
+    def running(self) -> bool:
+        return bool(self._runner and self._runner.is_alive())
+
     def status(self) -> JsonDict:
         with self.connect_factory() as conn:
             counts = {
@@ -188,7 +192,7 @@ class ResearchAgentService(ChatMixin, ToolMixin):
         return {
             "configured": self.ai_configured(),
             "model": __import__("daybook.ai.provider",fromlist=["model_name"]).model_name(),
-            "runner": bool(self._runner and self._runner.is_alive()),
+            "runner": self.running,
             "tasks": counts,
             "activeTasks": int(counts.get("active", 0)),
             "unreadEvents": int(unread),

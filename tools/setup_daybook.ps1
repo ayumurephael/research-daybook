@@ -13,4 +13,4 @@ if ($LASTEXITCODE -ne 0) { throw "Unable to create the project Python environmen
 $VenvPython = Join-Path $ProjectRoot ".venv\Scripts\python.exe"
 & $VenvPython -m pip install -r (Join-Path $ProjectRoot "requirements.txt")
 if ($LASTEXITCODE -ne 0) { throw "Dependency installation failed." }
-Write-Host "Ready. Double-click run_daybook.bat to start Research Daybook."
+Write-Host "Ready. Run tools\daybook_shortcuts.ps1 for desktop and Start menu shortcuts, or double-click run_daybook.bat."

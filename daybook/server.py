@@ -15,10 +15,12 @@ import json
 import mimetypes
 import os
 import re
+import socket
 import threading
 import time
 import uuid
 import webbrowser
+from contextlib import contextmanager
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -429,7 +431,7 @@ class DaybookHandler(BaseHTTPRequestHandler):
                     "projectRoot": str(BASE_DIR),
                     "database": str(DB_PATH.resolve()),
                     "pid": os.getpid(),
-                    "agentRunner": AGENT_SERVICE.status()["runner"],
+                    "agentRunner": AGENT_SERVICE.running,
                 })
             elif path == "/api/entries":
                 self.send_json({"entries": list_entries(query)})
@@ -641,6 +643,42 @@ class DaybookHandler(BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
 
+def pending_file_writes() -> bool:
+    with IE_FILES.guard:
+        if IE_FILES.active_paths:
+            return True
+    with IE_DELETE_JOBS.lock:
+        return any(job["phase"] not in {"complete", "failed"} for job in IE_DELETE_JOBS.jobs.values())
+
+
+class LocalServer(ThreadingHTTPServer):
+    def server_bind(self):
+        # A second launch must fail before it can touch the active agent's state.
+        if os.name == "nt":
+            self.allow_reuse_address = False
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
+@contextmanager
+def running_server(host: str, port: int):
+    with LocalServer((host, port), DaybookHandler) as server:
+        init_db()
+        AGENT_SERVICE.start()
+        try:
+            GROUP_GPU_MONITOR.start()
+            print(f"Research Daybook is running at http://{host}:{server.server_port}")
+            print(f"SQLite database: {DB_PATH}")
+            yield server
+        finally:
+            with IE_TERMINALS.lock:
+                sessions = list(IE_TERMINALS.sessions)
+            for key in sessions:
+                IE_TERMINALS.close(key)
+            GROUP_GPU_MONITOR.stop()
+            AGENT_SERVICE.stop()
+
+
 def main() -> None:
     global DB_PATH
     parser = argparse.ArgumentParser(description="Run the local Research Daybook app.")
@@ -654,23 +692,14 @@ def main() -> None:
         DB_PATH = Path(args.db).expanduser()
     if args.host not in {"127.0.0.1","localhost","::1"}:
         parser.error("当前仅支持本机访问；请使用 127.0.0.1")
-    init_db()
-    AGENT_SERVICE.start()
-    GROUP_GPU_MONITOR.start()
-    server = ThreadingHTTPServer((args.host, args.port), DaybookHandler)
-    url = f"http://{args.host}:{args.port}"
-    print(f"Research Daybook is running at {url}")
-    print(f"SQLite database: {DB_PATH}")
-    if args.open:
-        threading.Timer(0.4, lambda: webbrowser.open(url)).start()
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        print("\nStopping Research Daybook.")
-    finally:
-        GROUP_GPU_MONITOR.stop()
-        AGENT_SERVICE.stop()
-        server.server_close()
+    with running_server(args.host, args.port) as server:
+        if args.open:
+            url = f"http://{args.host}:{server.server_port}"
+            threading.Timer(0.4, lambda: webbrowser.open(url)).start()
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            print("\nStopping Research Daybook.")
 
 
 if __name__ == "__main__":
