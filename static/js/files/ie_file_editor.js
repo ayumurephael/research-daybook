@@ -8,6 +8,7 @@
     shared: "共享区为只读，可查找文字或下载文件。",
     binary: "无法识别文件格式或文本编码，请下载原文件查看。",
     encoding: "当前编码仅支持只读预览。编辑前请先将文件转换为 UTF-8。",
+    sample: "当前预览前 500 行。切换到源文件可读取更多内容。",
     large: "该文件超过 1 MiB。以下为前 192 KiB，可下载完整文件。",
     mixed: "文件包含混合换行符，以只读方式展示，避免保存时更改原格式。",
   };
@@ -91,7 +92,7 @@
       this.explorer.drawTree();
     }
 
-    async load(tab, xmlSource = false) {
+    async load(tab, asSource = false) {
       tab.request?.abort();
       const request = new AbortController();
       tab.request = request;
@@ -101,20 +102,47 @@
       tab.renderedText = null;
       tab.message = "";
       this.drawPanel(tab);
-      try {
-        const result = xmlSource ? await RemotePreview.source(tab, request.signal) : await RemotePreview.load(tab, request.signal);
-        if (xmlSource && result.text != null) Object.assign(result, {ext: "svg", format: "SVG", xmlSource: true});
+      const slow = setTimeout(() => {
+        const hint = tab.panel.querySelector(".rf-loading-help");
+        if (hint && !request.signal.aborted) hint.hidden = false;
+      }, 2000);
+      request.signal.addEventListener("abort", () => clearTimeout(slow), {once:true});
+      const show = result => {
         if (request.signal.aborted) return;
+        tab.loading = false;
+        tab.data = result;
+        this.drawPanel(tab);
+      };
+      try {
+        const result = asSource ? await RemotePreview.source(tab, request.signal) :
+          await RemotePreview.load(tab, request.signal, show);
+        if (asSource && result.text != null) {
+          const ext = tab.item.name.split(".").pop().toLowerCase();
+          Object.assign(result, {ext, format:ext.toUpperCase(), asSource:true});
+        }
+        if (request.signal.aborted) return;
+        if (tab.replaceThumbnail) {
+          await tab.replaceThumbnail(result.preview.image);
+          if (request.signal.aborted) return;
+          tab.replaceThumbnail = null;
+        }
         Object.assign(tab, { item: result.item, data: result, baseline: result.text ?? "" });
       } catch (error) {
         if (request.signal.aborted) return;
-        tab.message = error.message;
-        tab.data = null;
+        if (tab.data?.preview?.temporary) {
+          tab.panel.querySelector(".rf-cursor").textContent = "缩略图 · 原图未加载";
+          this.notice(tab, error.message || "原图未加载，请重新读取。", true);
+        } else {
+          tab.message = error.message;
+          tab.data = null;
+        }
       } finally {
+        clearTimeout(slow);
         if (!request.signal.aborted) {
-          tab.loading = false;
-          this.drawPanel(tab);
-          this.drawTabs();
+          if (tab.loading) {
+            tab.loading = false;
+            this.drawPanel(tab);
+          }
           if (tab.pendingLine) this.jump(tab, tab.pendingLine);
           if (tab.focusOnLoad && tab === this.tab && !tab.previewing) tab.area?.focus({ preventScroll: true });
           tab.focusOnLoad = false;
@@ -134,6 +162,8 @@
       tab.findComposing = false;
       const text = data?.text != null;
       const rich = data?.format && (text || data.preview || data.previewError);
+      const size = item.size == null ? "" : item.size < 1024 ? item.size + " B" :
+        (item.size < 1048576 ? Math.ceil(item.size / 1024) + " KiB" : (item.size / 1048576).toFixed(1) + " MiB");
       const canSwitch = text || (data?.ext === "svg" && item.size <= 1024 * 1024);
       const language = text ? daybookFileTypes.language(item.name, data.text.slice(0,220).split("\n",1)[0]) : null;
       panel.innerHTML = `
@@ -157,7 +187,13 @@
           ${btn("hide-find", "", "x", 'aria-label="关闭查找" title="关闭查找"',"rf-icon-button")}</div>
         <div class="rf-doc-body ${tab.props ? "has-properties" : ""} ${item.kind !== "file" ? "properties-only" : ""}">
           <div class="rf-editor-surface">
-            ${tab.loading ? '<div class="rf-empty" role="status"><span class="loading-indicator" aria-hidden="true"></span>正在读取文件…</div>' :
+            ${tab.loading ? `<div class="rf-empty rf-file-loading">
+              <span class="loading-indicator" aria-hidden="true"></span>
+              <strong>${h(item.name)}</strong>
+              <span class="rf-loading-detail"><span class="rf-load-label" role="status">正在读取文件…</span>${size ? " · " + h(size) : ""}</span>
+              <progress class="rf-load-progress" aria-label="文件传输进度" max="100" hidden></progress>
+              <div class="rf-loading-help" hidden>${btn("close-tab", "取消加载", "x")}${this.explorer.downloadLink(item, "rf-button", "", tab)}</div>
+            </div>` :
               text ? '<div class="rf-text-area"><pre class="rf-line-numbers" aria-hidden="true"></pre><div class="rf-code-stack"><span class="rf-current-line" aria-hidden="true" hidden></span><pre class="rf-highlight" aria-hidden="true"><code></code></pre><textarea spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" wrap="off"></textarea></div></div>' :
                 rich ? "" : `<div class="rf-empty"><span class="rf-empty-icon">${daybookFileTypes.glyph(item.name,item.kind)}</span><strong>${h(item.name)}</strong><p>${h(tab.message || readOnly[data?.readOnly] || "")}</p>${item.kind === "file" ? this.explorer.downloadLink(item, "rf-button", "", tab) : ""}</div>`}
             ${rich ? '<div class="rf-preview" hidden></div>' : ""}
@@ -209,7 +245,7 @@
       }
       this.drawProperties(tab);
       this.notice(tab, text ? readOnly[data.readOnly] : "");
-      if (rich) this.setView(tab, !data.xmlSource);
+      if (rich) this.setView(tab, !data.asSource);
     }
 
     setView(tab, preview) {
@@ -220,7 +256,7 @@
         if (this.isDirty(tab) || tab.saving) return this.notice(tab, "请先保存 SVG 源文件，再预览最新图片。");
         return void this.load(tab);
       }
-      if (!preview && !area) return void this.load(tab, true);
+      if (!preview && (!area || data.shortTable)) return void this.load(tab, true);
       if (preview && !panel.querySelector(".rf-find").hidden) this.toggleFind(tab, false);
       tab.previewing = preview;
       host.hidden = !preview;
@@ -404,6 +440,10 @@
     }
 
     jump(tab, line) {
+      if (tab.data?.shortTable) {
+        tab.pendingLine = line;
+        return void this.load(tab, true);
+      }
       if (!tab.area) {
         tab.pendingLine = line;
         if (!tab.loading && tab.data?.preview?.image && tab.data.ext === "svg" && tab.item.size <= 1024 * 1024) void this.load(tab, true);
@@ -420,6 +460,12 @@
     }
 
     toggleFind(tab, show) {
+      if (show && tab.data?.shortTable) {
+        void this.load(tab, true).then(() => {
+          if (tab === this.tab && tab.area && !tab.data?.shortTable) this.toggleFind(tab, true);
+        });
+        return;
+      }
       if (show && tab.previewing) this.setView(tab, false);
       const bar = tab.panel.querySelector(".rf-find");
       bar.hidden = !show;

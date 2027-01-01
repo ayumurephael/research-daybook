@@ -293,17 +293,20 @@ class FileWorkspace:
             with self.guard:
                 self.active_paths.difference_update(paths)
 
-    def _cache_ssh(self, key, ssh):
+    def _cache_ssh(self, key, ssh, client=None):
+        # One idle lease per login. Group owns only a channel, never the monitor SSH.
+        owner = ssh if ssh is not None else client
+
         def expire():
             with self.guard:
                 if self.idle_ssh.get(key) is not lease:
                     return
                 self.idle_ssh.pop(key)
-            ssh.close()
+            owner.close()
 
         timer = threading.Timer(SSH_IDLE_SECONDS, expire)
         timer.daemon = True
-        lease = (ssh, timer)
+        lease = (owner, timer, client)
         with self.guard:
             old = self.idle_ssh.get(key)
             self.idle_ssh[key] = lease
@@ -312,12 +315,18 @@ class FileWorkspace:
             old[1].cancel()
             old[0].close()
 
-    def _open_sftp(self, key, config, account, port, deadline):
+    def _take_idle(self, key):
+        # Paramiko SFTP clients cannot be used concurrently.
         with self.guard:
             cached = self.idle_ssh.pop(key, None)
-        if cached:
-            cached[1].cancel()
-        ssh = cached[0] if cached else None
+        if not cached:
+            return None, None
+        owner, timer, client = cached
+        timer.cancel()
+        return owner, client
+
+    def _open_sftp(self, key, config, account, port, deadline):
+        ssh, client = self._take_idle(key)
         while True:
             reused = ssh is not None
             remaining = deadline - time.monotonic()
@@ -328,17 +337,19 @@ class FileWorkspace:
             if not reused:
                 ssh = ie_gpu.connect_ssh(config, account, port, timeout=min(self.monitor.connect_timeout, remaining))
             try:
-                # open_sftp() negotiates the subsystem before a channel timeout can be set.
                 with ssh_deadline(ssh, deadline):
-                    client = ssh.open_sftp()
-                    client.get_channel().settimeout(25)
-                return ssh, client
+                    if client is None or client.get_channel().closed:
+                        client = ssh.open_sftp()
+                        client.get_channel().settimeout(25)
+                    # Recheck the authenticated home before handing out a cached channel.
+                    candidates = root_candidates(client, account, port)
+                return ssh, client, candidates
             except (EOFError, OSError, ie_gpu.paramiko.SSHException):
                 ssh.close()
                 if not reused:
                     raise
-                # Reconnect only during setup, before any user operation was dispatched.
-                ssh = None
+                # Retry only during setup, before dispatching any user operation.
+                ssh = client = None
             except BaseException:
                 ssh.close()
                 raise
@@ -361,18 +372,50 @@ class FileWorkspace:
 
     @contextmanager
     def _group_sftp(self, connection, account, deadline):
-        ssh = self.group_login(connection)
-        # This transport is shared with the monitor. Timeouts close only this channel.
+        transport = self.group_login(connection).get_transport()
+        key = (GROUP_PREFIX, account.id)
+        _, client = self._take_idle(key)
+        # Only the channel belongs to us. The monitor owns the transport.
         setup = time.monotonic() + 15
-        with closing(ssh.get_transport().open_session(timeout=10)) as channel:
-            with ssh_deadline(channel, min(setup, deadline or setup)):
-                channel.settimeout(25)
-                channel.invoke_subsystem("sftp")
-                client = ie_gpu.paramiko.SFTPClient(channel)
+        end = min(setup, deadline or setup)
+        while True:
+            channel = client.get_channel() if client is not None else None
+            if channel is not None and (channel.closed or channel.get_transport() is not transport):
+                channel.close()
+                channel = None
+            reused = channel is not None
+            if not reused:
+                remaining = end - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError()
+                channel = transport.open_session(timeout=min(10, remaining))
+            try:
+                with ssh_deadline(channel, end):
+                    if not reused:
+                        channel.settimeout(25)
+                        channel.invoke_subsystem("sftp")
+                        client = ie_gpu.paramiko.SFTPClient(channel)
+                    candidates = group_roots(client, account.username)
+                break
+            except (EOFError, OSError, ie_gpu.paramiko.SSHException):
+                channel.close()
+                if not reused:
+                    raise
+                client = None
+            except BaseException:
+                channel.close()
+                raise
+        try:
             with (ssh_deadline(channel, deadline) if deadline is not None else nullcontext()):
-                candidates = group_roots(client, account.username)
-                # A lab login accepts helper commands only. Use the SFTP deletion path.
+                client._daybook_reusable = False
                 yield None, client, account, candidates
+        except BaseException:
+            channel.close()
+            raise
+        if client._daybook_reusable and not channel.closed:
+            self._cache_ssh(key, None, client)
+        else:
+            channel.close()
 
     @contextmanager
     def _sftp(self, account_id, port, deadline=None):
@@ -387,22 +430,25 @@ class FileWorkspace:
                     return
                 key = (config.ip, port, account.username, hashlib.sha256(account.password.encode()).digest())
                 setup_end = time.monotonic() + self.monitor.connect_timeout * 2
-                ssh, client = self._open_sftp(key, config, account, port, min(setup_end, deadline or setup_end))
+                ssh, client, candidates = self._open_sftp(
+                    key, config, account, port, min(setup_end, deadline or setup_end))
                 try:
                     with (ssh_deadline(ssh, deadline) if deadline is not None else nullcontext()):
-                        candidates = root_candidates(client, account, port)
+                        client._daybook_reusable = False
                         yield ssh, client, account, candidates
-                        try:
-                            client.close()
-                        except (OSError, EOFError, ie_gpu.paramiko.SSHException):
-                            # A channel-close failure cannot undo an acknowledged write.
-                            ssh.close()
-                            return
+                        if not client._daybook_reusable:
+                            try:
+                                client.close()
+                            except (OSError, EOFError, ie_gpu.paramiko.SSHException):
+                                # A channel-close failure cannot undo an acknowledged write.
+                                ssh.close()
+                                return
+                            client = None
                 except BaseException:
                     ssh.close()
                     raise
                 else:
-                    self._cache_ssh(key, ssh)
+                    self._cache_ssh(key, ssh, client)
         finally:
             self.slots.release()
 
@@ -437,7 +483,10 @@ class FileWorkspace:
             files = RemoteFiles(client, root, read_only=account.id.startswith(GROUP_PREFIX) and candidates[root] != "主目录")
             files.ssh = ssh
             files.username = account.username
+            # Only completed previews and fully consumed listings opt in.
+            files.reusable = False
             yield files
+            client._daybook_reusable = files.reusable
 
 
 class FileActivity:
@@ -493,8 +542,9 @@ class RemoteFiles:
 
     def resolve(self, path, expected=None):
         current = self.root
-        attrs = self.client.lstat(current)
         parts = path_parts(path)
+        if not parts:
+            attrs = self.client.lstat(current)
         for index, part in enumerate(parts):
             current = posixpath.join(current, part)
             attrs = self.client.lstat(current)
@@ -551,10 +601,25 @@ class RemoteFiles:
             return {"item": item, "text": None, "truncated": False}
         return {"item": item, "text": content, "truncated": limited}
 
-    def document(self, path, mode="rb"):
+    def document(self, path, mode="rb", *, quick_table=False):
         with self.open_file(path, mode) as (source, item):
-            cap = PREVIEW_LIMIT if (item["size"] or 0) > EDIT_LIMIT else EDIT_LIMIT
-            raw = source.read(cap + 1)
+            size = item["size"] or 0
+            cap = PREVIEW_LIMIT if size > EDIT_LIMIT else EDIT_LIMIT
+            limit = min(size, cap + 1)
+            # For a simple, wide data file, stop once all 500 visible records
+            # are present. Quoted or multiline tables use the full parser.
+            raw = b""
+            if quick_table and mode == "rb" and limit > BUFFER_SIZE and path.lower().endswith((".csv", ".tsv")):
+                source.prefetch(file_size=BUFFER_SIZE)
+                raw = source.read(BUFFER_SIZE)
+                if b'"' not in raw and raw.count(b"\n") > 500:
+                    sample = self.text_document(item, raw, True)
+                    if sample.get("text") is not None:
+                        sample.update(readOnly="sample", shortTable=True)
+                        return sample
+            if limit - len(raw) > 32 * 1024:
+                source.prefetch(file_size=limit)
+            raw += source.read(cap + 1 - len(raw))
         truncated = len(raw) > cap or (item["size"] or 0) > cap
         return self.text_document(item, raw[:cap], truncated)
 

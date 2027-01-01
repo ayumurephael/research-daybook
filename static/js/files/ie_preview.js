@@ -36,13 +36,18 @@
     };
   }
 
-  async function load(tab, signal) {
+  async function load(tab, signal, show) {
     const {item} = tab;
     const ext = extension(item.name);
     const format = Object.hasOwn(formats, ext) ? formats[ext] : (images.test(item.name) ? ext.toUpperCase() : "");
     if (["doc", "xls"].includes(ext)) throw new Error("旧版 Office 文件请下载后打开。");
     if (["zip","gz","xz","zst","7z","rar","tar","npy","npz","pt","pth","h5","hdf5","parquet","exe","bin"].includes(ext)) {
       throw new Error("暂不支持这种文件的预览，请下载原文件。");
+    }
+    if (RemoteRaster.accepts(item)) {
+      const preview = await RemoteRaster.receive(tab, url(tab, "raster"), signal,
+        partial => show({item, format, ext, preview:partial}));
+      return {item, format, ext, preview};
     }
     if (images.test(item.name) || ext === "pdf") {
       try {
@@ -70,7 +75,9 @@
       catch { throw new Error("笔记本需要 UTF-8 编码，请下载原文件查看。"); }
       return {item, format, ext, preview: previewNotebook(text)};
     }
-    const file = await source(tab, signal);
+    const file = (ext === "csv" || ext === "tsv") && item.size > 64 * 1024
+      ? await api(url(tab, "document", {sample:1}), {signal})
+      : await source(tab, signal);
     return {...file, format: file.text == null ? "" : format, ext};
   }
 
@@ -91,20 +98,24 @@
       </div><div class="rf-view-stage ${pdf ? "is-paper" : ""}" role="region" tabindex="0" aria-label="${pdf ? "PDF 页面" : "图片预览"}">
         <div class="rf-view-canvas"><img draggable="false" alt=""></div></div>`;
     const stage = host.querySelector(".rf-view-stage");
-    const img = stage.querySelector("img");
+    let img = stage.querySelector("img");
     const controls = host.querySelector(".rf-view-controls");
     const button = key => controls.querySelector(`[data-preview="${key}"]`);
     const number = controls.querySelector("input");
     const status = tab.panel.querySelector(".rf-cursor");
     let page = 1, mode = "fit", zoom = 1, objectURL, request, disposed = false, pending = false;
-    let drag;
+    let drag, temporary = initial.temporary;
+    if (temporary) {
+      status.innerHTML = '<span class="rf-load-label" role="status">缩略图 · 正在读取原图</span><progress class="rf-load-progress" aria-label="原图传输进度" max="100" value="0"></progress>';
+    }
     function layout(keepCenter = false) {
       if (!img.naturalWidth || !stage.clientWidth || !stage.clientHeight) return;
       const w = img.naturalWidth, h = img.naturalHeight;
       const x = (stage.scrollLeft + stage.clientWidth / 2) / stage.scrollWidth;
       const y = (stage.scrollTop + stage.clientHeight / 2) / stage.scrollHeight;
       const widthScale = Math.max(1, stage.clientWidth - 40) / w;
-      if (mode === "fit") zoom = Math.min(1, widthScale, Math.max(1, stage.clientHeight - 40) / h);
+      const fitLimit = temporary && Math.max(w, h) === 960 ? Infinity : 1;
+      if (mode === "fit") zoom = Math.min(fitLimit, widthScale, Math.max(1, stage.clientHeight - 40) / h);
       if (mode === "width") zoom = widthScale;
       img.style.width = Math.max(1, Math.round(w * zoom)) + "px";
       img.style.height = Math.max(1, Math.round(h * zoom)) + "px";
@@ -114,7 +125,7 @@
       button("in").disabled = zoom >= 16;
       stage.classList.toggle("is-zoomed", stage.scrollWidth > stage.clientWidth || stage.scrollHeight > stage.clientHeight);
       if (keepCenter) stage.scrollTo(stage.scrollWidth * x - stage.clientWidth / 2, stage.scrollHeight * y - stage.clientHeight / 2);
-      status.textContent = pdf ? `第 ${page} / ${initial.pages} 页` : `${w} × ${h} px`;
+      if (!temporary) status.textContent = pdf ? `第 ${page} / ${initial.pages} 页` : `${w} × ${h} px`;
     }
     function paging(busy) {
       if (!pdf) return;
@@ -187,8 +198,32 @@
     const observer = new ResizeObserver(() => layout());
     observer.observe(stage);
     display(initial.image);
+    if (temporary) {
+      tab.replaceThumbnail = async original => {
+        const next = new Image();
+        const url = URL.createObjectURL(original);
+        next.alt = img.alt;
+        next.draggable = false;
+        next.src = url;
+        try { await next.decode(); }
+        catch { URL.revokeObjectURL(url); throw new Error("原图解码失败，请下载查看。"); }
+        if (disposed) { URL.revokeObjectURL(url); return; }
+        if (mode !== "fit" && mode !== "width" && img.naturalWidth) {
+          zoom *= img.naturalWidth / next.naturalWidth;
+        }
+        const old = objectURL;
+        objectURL = url;
+        temporary = false;
+        next.style.cssText = img.style.cssText;
+        img.replaceWith(next);
+        img = next;
+        layout(true);
+        if (old) URL.revokeObjectURL(old);
+      };
+    }
     return () => {
       disposed = true;
+      tab.replaceThumbnail = null;
       observer.disconnect();
       request?.abort();
       if (objectURL) URL.revokeObjectURL(objectURL);
@@ -200,7 +235,7 @@
     const text = tab.area?.value;
     if (previewError) throw new Error(previewError);
     if (preview?.image) return media(host, tab, report);
-    const truncated = readOnly === "large";
+    const truncated = readOnly === "large" || readOnly === "sample";
     if (preview) renderRemoteContent(host, preview);
     else if (ext === "ipynb") renderRemoteContent(host, previewNotebook(text));
     else if (ext === "csv" || ext === "tsv") renderRemoteContent(host, {kind: "table", text, delimiter: ext === "csv" ? "," : "\t", truncated});

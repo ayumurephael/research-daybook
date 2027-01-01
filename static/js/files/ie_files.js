@@ -132,6 +132,7 @@
       this.dialog = this.root.querySelector("dialog");
       this.filter = this.root.querySelector("#ieFilesFilter");
       this.editor = new window.IEFileEditor(this);
+      RemoteRaster.bind(this);
       this.terminal = new window.IEFileTerminal(this);
       this.actions = new window.IEFileActions(this);
       this.deletions = new window.IEFileDeletions(this);
@@ -277,6 +278,7 @@
     }
 
     clearLocation() {
+      RemoteRaster.cancel();
       this.targetVersion++;
       this.dirRequest?.abort();
       this.remoteRoot = "";
@@ -330,6 +332,7 @@
     }
 
     async navigate(path, mode = "files", keepFilter = false) {
+      RemoteRaster.cancel();
       if (!this.remoteRoot) return;
       this.editor.showDirectory();
       const version = this.targetVersion;
@@ -1178,7 +1181,7 @@
         explorer.selectCluster({ cluster: "group" });
       }
     },
-    leave() { closeMenu(); explorer?.deletions.show(false); },
+    leave() { RemoteRaster.cancel(); closeMenu(); explorer?.deletions.show(false); },
     focusFilter() {
       if (!explorer?.root.isConnected || explorer.dialog.open || document.activeElement?.closest(".rf-terminal-host")) return;
       const { editor, filter } = explorer;

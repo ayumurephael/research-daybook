@@ -105,6 +105,21 @@
 .rf-rich-grid tbody tr:hover td { background: var(--paper); }
 .rf-rich-grid tbody tr:hover th { background: var(--tint); color: var(--accent-ink); }
 
+/* Leave native table sizing on small sheets. Larger ones share a grid across lazy rows. */
+.rf-rich-large, .rf-rich-large :is(thead, tbody) { display: block; }
+.rf-rich-large tr { display: grid; grid-template-columns: 48px var(--rf-columns); }
+.rf-rich-large thead { position: sticky; top: 0; z-index: 3; }
+.rf-rich-large tr > th:first-child { width: auto; }
+.rf-rich-large td { min-width: 0; max-width: none; }
+.rf-rich-large tbody tr {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 34px;
+}
+.rf-rich .markdown-body > :nth-child(n + 16) {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 40px;
+}
+
 .rf-rich-paper {
   max-width: 820px;
   margin: 0 auto;

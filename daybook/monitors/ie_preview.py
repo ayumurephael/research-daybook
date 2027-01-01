@@ -37,25 +37,27 @@ def decode_text(data, truncated):
     return text, label
 
 
-def read_bounded(source, item):
+def read_bounded(source, item, *, prefix=b'', progress=None):
     size = item["size"]
     if size is None or size < 0:
         raise ValueError("服务器未返回有效的文件大小，请刷新目录后重试。")
     if size > VIEW_LIMIT:
         raise ValueError("文件超过 32 MiB，请下载原文件查看。")
-    # Paramiko's file_size is an absolute end offset. Prefetch one MiB at
-    # a time (at most 32 SFTP requests) and avoid growing its read buffer.
-    chunks = bytearray()
+    # The SFTP prefetch end offset is absolute. Stay below the SSH channel
+    # window, with at most 56 in-flight requests, including after a hover.
+    chunks = bytearray(prefix)
     changed = "读取期间文件大小已变化，请重新读取。"
     while len(chunks) < size:
-        end = min(size, len(chunks) + 1024 * 1024)
-        if end - len(chunks) > 64 * 1024:
+        end = min(size, len(chunks) + 1792 * 1024)
+        if end - len(chunks) > 32 * 1024:
             source.prefetch(file_size=end)
         while len(chunks) < end:
             packet = source.read(min(64 * 1024, end - len(chunks)))
             if not packet:
                 raise ValueError(changed)
             chunks.extend(packet)
+            if progress:
+                progress(packet)
     if source.read(1):
         raise ValueError(changed)
     return bytes(chunks)

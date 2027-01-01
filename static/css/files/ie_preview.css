@@ -108,3 +108,41 @@
   .rf-view-group + .rf-view-group { padding-left: 0; border: 0; }
   .rf-doc-actions .rf-view-mode .icon { display: none; }
 }
+
+.rf-doc-status .rf-cursor:has(.rf-load-progress) {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--rf-blue-dark);
+  font-variant-numeric: tabular-nums;
+}
+.rf-load-progress {
+  width: min(10vw, 128px);
+  height: 6px;
+  border: 0;
+  accent-color: var(--rf-blue);
+}
+.rf-load-progress::-webkit-progress-bar { background: var(--rf-border); border-radius: 6px; }
+.rf-load-progress::-webkit-progress-value { background: var(--rf-blue); border-radius: 6px; }
+
+.rf-editor-surface .rf-file-loading {
+  min-height: min(250px, 100%);
+  height: 100%;
+  grid-template-columns: minmax(0, min(100%, 34rem));
+  gap: 10px;
+}
+.rf-file-loading strong {
+  font-family: var(--font-code);
+  font-weight: 500;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rf-file-loading .loading-indicator { border-top-color: var(--rf-blue); }
+.rf-file-loading .rf-load-progress { width: min(210px, 80%); }
+.rf-loading-detail { font-size: 13px; color: var(--rf-muted); font-variant-numeric: tabular-nums; }
+.rf-loading-help:not([hidden]) { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 6px; }
+@media (prefers-reduced-motion: reduce) {
+  .rf-file-loading .loading-indicator { animation: none; }
+}

@@ -97,6 +97,9 @@
         header.append(th);
       }
       const body = table.createTBody();
+      // Large sheets need known column widths so off-screen rows can skip layout.
+      const widths = rows.length * width > 2400 && CSS.supports("content-visibility", "auto")
+        ? Array(width).fill(96) : null;
       rows.forEach((row, n) => {
         const tr = body.insertRow();
         const th = node("th", "", n + 1);
@@ -105,9 +108,18 @@
         for (let c = 0; c < width; c++) {
           const value = String(row[c] ?? "");
           const number = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?%?$/i.test(value);
+          if (widths && widths[c] < 300) {
+            const units = value.length > 34 ? 35 : value.replace(/[^\x00-\x7f]/g, "xx").length;
+            widths[c] = Math.max(widths[c], Math.min(300, 28 + units * 8));
+          }
           tr.append(node("td", number ? "rf-rich-number" : "", value));
         }
       });
+      if (widths) {
+        table.classList.add("rf-rich-large");
+        table.style.width = (48 + widths.reduce((sum, w) => sum + w, 0)) + "px";
+        table.style.setProperty("--rf-columns", widths.map(w => "minmax(" + w + "px, 1fr)").join(" "));
+      }
       scroll.append(table);
     }
 

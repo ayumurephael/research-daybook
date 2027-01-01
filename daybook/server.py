@@ -41,7 +41,7 @@ from daybook.config import (
     load_env_file,
 )
 from daybook.time_utils import local_now
-from daybook.monitors import host_keys, ie_files, ie_media, ie_office, ie_preview
+from daybook.monitors import host_keys, ie_files, ie_media, ie_office, ie_preview, ie_raster
 from daybook.ai import provider, attachments, search as web_search_service
 from daybook.backup import export_full_backup, restore_full_backup
 from daybook.monitors.ie_gpu import GpuMonitor, parse_account_query, parse_ports_query
@@ -316,7 +316,11 @@ class DaybookHandler(BaseHTTPRequestHandler):
         if action == "config":
             self.send_json(IE_FILES.options())
             return
-        if action not in {"roots", "list", "stat", "document", "preview", "view", "image", "search", "timeline", "download", "trash", "delete-jobs"}:
+        if action == "activate":
+            key = self.headers.get("X-Preview-Intent", "")
+            self.send_json({"ready": ie_raster.activate(key)})
+            return
+        if action not in {"roots", "list", "stat", "raster", "document", "preview", "view", "image", "search", "timeline", "download", "trash", "delete-jobs"}:
             self.send_error_json(HTTPStatus.NOT_FOUND, "Unknown file route")
             return
         account = query.get("account", [""])[0]
@@ -340,7 +344,9 @@ class DaybookHandler(BaseHTTPRequestHandler):
                 files.require_writable()
                 self.send_json(files.trash())
             elif action == "list":
-                self.send_json(files.list(relative))
+                result = files.list(relative)
+                files.reusable = not result["truncated"]
+                self.send_json(result)
             elif action == "stat":
                 try:
                     _, attrs = files.resolve(relative)
@@ -349,8 +355,16 @@ class DaybookHandler(BaseHTTPRequestHandler):
                 else:
                     self.send_json({"exists": True, "item": ie_files.entry(relative, attrs)})
             elif action == "document":
-                self.send_json(files.document(relative))
+                result = files.document(relative, quick_table=query.get("sample") == ["1"])
+                files.reusable = True
+                self.send_json(result)
+            elif action == "raster":
+                if self.headers.get("X-Preview-Mode") not in {"open", "prepare"}:
+                    raise ValueError("请从远程文件页面打开图片。")
+                files.reusable = True
+                ie_raster.send(self, files, relative, self.headers["X-Preview-Mode"] == "prepare")
             elif action in {"view", "image"}:
+                files.reusable = True
                 self.remote_preview(files, relative, (account, port, files.root), query, action)
             elif action == "search":
                 self.send_json(files.search(relative, query.get("q", [""])[0],
