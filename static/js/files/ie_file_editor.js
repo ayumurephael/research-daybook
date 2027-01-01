@@ -1,4 +1,4 @@
-/* File tabs, textual editing and SFTP metadata. */
+/* File tabs, remote previews, source editing and SFTP metadata. */
 (() => {
   const h = escapeHtml;
   const a = escapeAttribute;
@@ -6,7 +6,8 @@
   const date = value => value == null ? "—" : formatTime.format(new Date(value * 1000));
   const readOnly = {
     shared: "共享区为只读，可查找文字或下载文件。",
-    binary: "此文件无法以 UTF-8 文本打开。你可以下载并使用对应的工具查看。",
+    binary: "无法识别文件格式或文本编码，请下载原文件查看。",
+    encoding: "当前编码仅支持只读预览。编辑前请先将文件转换为 UTF-8。",
     large: "该文件超过 1 MiB。以下为前 192 KiB，可下载完整文件。",
     mixed: "文件包含混合换行符，以只读方式展示，避免保存时更改原格式。",
   };
@@ -62,7 +63,7 @@
       this.active = key;
       this.drawTabs();
       if (line) this.jump(tab, line);
-      if (!properties && tab.area) tab.area.focus({ preventScroll: true });
+      if (!properties && tab.area && !tab.previewing) tab.area.focus({ preventScroll: true });
     }
 
     drawTabs(restoreFocus = false) {
@@ -86,20 +87,23 @@
         else if (position.right > box.right) this.tabbar.scrollLeft += position.right - box.right + 28;
         if (restoreFocus) selected.focus({ preventScroll: true });
       }
-      if (this.tab?.area) { this.updateCursor(this.tab); this.tab.surface?.paint(); }
+      if (this.tab?.area && !this.tab.previewing) { this.updateCursor(this.tab); this.tab.surface?.paint(); }
       this.explorer.drawTree();
     }
 
-    async load(tab) {
+    async load(tab, xmlSource = false) {
       tab.request?.abort();
       const request = new AbortController();
       tab.request = request;
       tab.loading = true;
+      tab.data = null;
+      tab.wasDirty = false;
+      tab.renderedText = null;
       tab.message = "";
       this.drawPanel(tab);
       try {
-        const query = new URLSearchParams({ account: tab.account, port: tab.port, root: tab.root, path: tab.item.path });
-        const result = await api(`/api/ie-files/document?${query}`, { signal: request.signal });
+        const result = xmlSource ? await RemotePreview.source(tab, request.signal) : await RemotePreview.load(tab, request.signal);
+        if (xmlSource && result.text != null) Object.assign(result, {ext: "svg", format: "SVG", xmlSource: true});
         if (request.signal.aborted) return;
         Object.assign(tab, { item: result.item, data: result, baseline: result.text ?? "" });
       } catch (error) {
@@ -112,7 +116,7 @@
           this.drawPanel(tab);
           this.drawTabs();
           if (tab.pendingLine) this.jump(tab, tab.pendingLine);
-          if (tab.focusOnLoad && tab === this.tab) tab.area?.focus({ preventScroll: true });
+          if (tab.focusOnLoad && tab === this.tab && !tab.previewing) tab.area?.focus({ preventScroll: true });
           tab.focusOnLoad = false;
         }
       }
@@ -122,15 +126,22 @@
       const { panel, item, data } = tab;
       tab.surface?.dispose();
       tab.surface = null;
+      tab.disposePreview?.();
+      tab.disposePreview = null;
+      tab.previewing = false;
       tab.area = null;
       tab.search = null;
       tab.findComposing = false;
       const text = data?.text != null;
+      const rich = data?.format && (text || data.preview || data.previewError);
+      const canSwitch = text || (data?.ext === "svg" && item.size <= 1024 * 1024);
       const language = text ? daybookFileTypes.language(item.name, data.text.slice(0,220).split("\n",1)[0]) : null;
       panel.innerHTML = `
         <header class="rf-doc-toolbar">
           <span class="rf-doc-path" title="${a(docPath(tab.root, item.path))}">${h(docPath(tab.root, item.path))}</span>
           <div class="rf-doc-actions">
+            ${rich && canSwitch ? `<div class="rf-view-mode" role="group" aria-label="文件视图">${btn("view", "预览", "eye")}${btn("source", "源文件", "code")}</div>` : ""}
+            ${rich || (text && data.readOnly) ? this.explorer.downloadLink(item, "rf-button", "", tab) : ""}
             ${text ? btn("find", "查找", "search") : ""}
             ${item.kind === "file" ? btn("properties", "属性", "columns", `aria-pressed="${tab.props}"`) : ""}
             ${item.kind === "file" ? btn("reload", "", "refresh", 'title="从服务器重新读取" aria-label="从服务器重新读取"', "rf-icon-button") : ""}
@@ -148,12 +159,13 @@
           <div class="rf-editor-surface">
             ${tab.loading ? '<div class="rf-empty" role="status"><span class="loading-indicator" aria-hidden="true"></span>正在读取文件…</div>' :
               text ? '<div class="rf-text-area"><pre class="rf-line-numbers" aria-hidden="true"></pre><div class="rf-code-stack"><span class="rf-current-line" aria-hidden="true" hidden></span><pre class="rf-highlight" aria-hidden="true"><code></code></pre><textarea spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" wrap="off"></textarea></div></div>' :
-                `<div class="rf-empty"><span class="rf-empty-icon">${daybookFileTypes.glyph(item.name,item.kind)}</span><strong>${h(item.name)}</strong><p>${h(tab.message || readOnly[data?.readOnly] || "")}</p>${item.kind === "file" ? this.explorer.downloadLink(item, "rf-button", "", tab) : ""}</div>`}
+                rich ? "" : `<div class="rf-empty"><span class="rf-empty-icon">${daybookFileTypes.glyph(item.name,item.kind)}</span><strong>${h(item.name)}</strong><p>${h(tab.message || readOnly[data?.readOnly] || "")}</p>${item.kind === "file" ? this.explorer.downloadLink(item, "rf-button", "", tab) : ""}</div>`}
+            ${rich ? '<div class="rf-preview" hidden></div>' : ""}
           </div>
           <aside class="rf-properties" aria-label="文件属性" ${tab.props ? "" : "hidden"}></aside>
         </div>
         <div class="rf-doc-notice" role="status" hidden></div>
-        <footer class="rf-doc-status"><span>${language ? `<span class="rf-language">${h(language.label)}</span>` : ""}${h(data?.encoding || label(item.kind))} ${data?.newline ? `· ${h(data.newline)}` : ""}</span><span class="rf-cursor"></span></footer>`;
+        <footer class="rf-doc-status"><span>${language ? `<span class="rf-language">${h(language.label)}</span>` : ""}${h(data?.encoding || data?.format || label(item.kind))} ${data?.newline ? `· ${h(data.newline)}` : ""}</span><span class="rf-cursor"></span></footer>`;
       if (text) {
         const field = panel.querySelector(".rf-find input");
         field.addEventListener("compositionstart", () => { tab.findComposing = true; });
@@ -196,7 +208,50 @@
         this.updateCursor(tab);
       }
       this.drawProperties(tab);
-      this.notice(tab, tab.message || (text ? readOnly[data.readOnly] : ""));
+      this.notice(tab, text ? readOnly[data.readOnly] : "");
+      if (rich) this.setView(tab, !data.xmlSource);
+    }
+
+    setView(tab, preview) {
+      const {panel, data, area} = tab;
+      const host = panel.querySelector(".rf-preview");
+      if (!host) return;
+      if (preview && data.ext === "svg" && area && (!data.previewError || this.isDirty(tab))) {
+        if (this.isDirty(tab) || tab.saving) return this.notice(tab, "请先保存 SVG 源文件，再预览最新图片。");
+        return void this.load(tab);
+      }
+      if (!preview && !area) return void this.load(tab, true);
+      if (preview && !panel.querySelector(".rf-find").hidden) this.toggleFind(tab, false);
+      tab.previewing = preview;
+      host.hidden = !preview;
+      if (area) panel.querySelector(".rf-text-area").hidden = preview;
+      for (const key of ["find", "save"]) {
+        const btn = panel.querySelector(`[data-ed="${key}"]`);
+        if (btn) btn.hidden = preview;
+      }
+      for (const key of ["view", "source"]) {
+        panel.querySelector(`[data-ed="${key}"]`)?.setAttribute("aria-pressed", String((key === "view") === preview));
+      }
+      this.notice(tab, readOnly[data.readOnly]);
+      if (!preview) {
+        this.updateCursor(tab);
+        tab.surface?.paint();
+        if (tab === this.tab) area.focus({preventScroll:true});
+        return;
+      }
+      panel.querySelector(".rf-cursor").textContent = this.isDirty(tab) ? "未保存草稿 · 只读预览" : "只读预览";
+      if (host.childElementCount && tab.renderedText === area?.value) return;
+      tab.renderedText = area?.value;
+      tab.disposePreview?.();
+      try {
+        tab.disposePreview = RemotePreview.render(host, tab, message => this.notice(tab, message, Boolean(message)));
+      } catch (error) {
+        const empty = document.createElement("div");
+        empty.className = "rf-empty";
+        empty.setAttribute("role", "alert");
+        empty.textContent = error.message || "无法预览此文件，请下载查看。";
+        host.replaceChildren(empty);
+      }
     }
 
     drawProperties(tab) {
@@ -219,6 +274,7 @@
     }
 
     updateCursor(tab) {
+      if (tab.previewing) return;
       const left = tab.area.value.slice(0, tab.area.selectionStart);
       const cursorLine = left.split("\n").length;
       tab.surface?.markLine(cursorLine - 1);
@@ -256,6 +312,7 @@
 
     async save(tab) {
       if (!tab?.data?.version || tab.saving || !this.isDirty(tab) || tab.data.readOnly) return;
+      if (tab.previewing) return this.notice(tab, "预览为只读，请切换到源文件后保存草稿。");
       const text = tab.area.value;
       tab.saving = true;
       this.updateSave(tab);
@@ -264,12 +321,14 @@
         const result = await api("/api/ie-files/save", { method: "POST", body: JSON.stringify({
           account: tab.account, port: tab.port, root: tab.root, path: tab.item.path, version: tab.data.version, text,
         }) });
-        tab.data = result;
+        Object.assign(tab.data, result);
+        if (tab.data.ext === "svg") tab.data.previewError = "";
         tab.item = result.item;
         tab.baseline = result.text;
         tab.wasDirty = this.isDirty(tab);
         this.drawProperties(tab);
         this.explorer.updateItem(result.item, tab.account, tab.port, tab.root);
+        if (tab.previewing && !tab.wasDirty) tab.panel.querySelector(".rf-cursor").textContent = "只读预览";
         this.notice(tab, "已保存到服务器。");
       } catch (error) {
         this.notice(tab, error.message, true);
@@ -345,8 +404,13 @@
     }
 
     jump(tab, line) {
-      if (!tab.area) { tab.pendingLine = line; return; }
+      if (!tab.area) {
+        tab.pendingLine = line;
+        if (!tab.loading && tab.data?.preview?.image && tab.data.ext === "svg" && tab.item.size <= 1024 * 1024) void this.load(tab, true);
+        return;
+      }
       tab.pendingLine = null;
+      if (tab.previewing) this.setView(tab, false);
       const lines = tab.area.value.split("\n");
       if (line < 1 || line > lines.length) return;
       const start = lines.slice(0, line - 1).reduce((offset, text) => offset + text.length + 1, 0);
@@ -356,6 +420,7 @@
     }
 
     toggleFind(tab, show) {
+      if (show && tab.previewing) this.setView(tab, false);
       const bar = tab.panel.querySelector(".rf-find");
       bar.hidden = !show;
       if (show) {
@@ -375,6 +440,7 @@
       if (this.active === tab.key) this.active = remaining.at(-1)?.key || null;
       tab.request?.abort();
       tab.surface?.dispose();
+      tab.disposePreview?.();
       tab.panel.remove();
       this.tabs.delete(tab.key);
       this.drawTabs(refocus);
@@ -402,6 +468,8 @@
       if (action === "tab") { this.active = tab.key; this.drawTabs(true); }
       if (action === "close-tab" && !tab.saving) this.confirmDiscard(tab, "丢弃并关闭", () => this.close(tab));
       if (action === "reload" && !tab.saving) this.confirmDiscard(tab, "重新读取", () => { void this.load(tab); });
+      if (action === "view" && !tab.previewing) this.setView(tab, true);
+      if (action === "source" && tab.previewing) this.setView(tab, false);
       if (action === "save") void this.save(tab);
       if (action === "properties") { tab.props = !tab.props; this.drawProperties(tab); }
       if (action === "more") this.explorer.openMenu(tab.item, target, false);

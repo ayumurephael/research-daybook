@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import codecs
 import datetime as dt
 import errno
 import hashlib
@@ -20,7 +19,7 @@ from contextlib import closing, contextmanager, nullcontext, suppress
 from http import HTTPStatus
 from pathlib import Path
 
-from daybook.monitors import host_keys, ie_gpu
+from daybook.monitors import host_keys, ie_gpu, ie_preview
 
 
 GROUP_PREFIX = "group:"
@@ -30,7 +29,6 @@ PREVIEW_LIMIT = 192 * 1024
 EDIT_LIMIT = 1024 * 1024
 UPLOAD_LIMIT = 128 * 1024 * 1024
 LIST_LIMIT = 4000
-IMAGE_LIMIT = 12 * 1024 * 1024
 COPY_LIMIT = 512 * 1024 * 1024
 TRASH_LIMIT = 200
 BUFFER_SIZE = 64 * 1024
@@ -548,10 +546,8 @@ class RemoteFiles:
             raw = source.read(PREVIEW_LIMIT + 1)
         limited = len(raw) > PREVIEW_LIMIT
         try:
-            content = codecs.getincrementaldecoder("utf-8-sig")().decode(raw[:PREVIEW_LIMIT], final=not limited)
-            if "\0" in content:
-                raise ValueError()
-        except (UnicodeError, ValueError):
+            content, _ = ie_preview.decode_text(raw[:PREVIEW_LIMIT], limited)
+        except ValueError:
             return {"item": item, "text": None, "truncated": False}
         return {"item": item, "text": content, "truncated": limited}
 
@@ -560,40 +556,25 @@ class RemoteFiles:
             cap = PREVIEW_LIMIT if (item["size"] or 0) > EDIT_LIMIT else EDIT_LIMIT
             raw = source.read(cap + 1)
         truncated = len(raw) > cap or (item["size"] or 0) > cap
-        encoding = "UTF-8 BOM" if raw.startswith(codecs.BOM_UTF8) else "UTF-8"
+        return self.text_document(item, raw[:cap], truncated)
+
+    def text_document(self, item, raw, truncated=False):
         try:
-            text = codecs.getincrementaldecoder("utf-8-sig")().decode(raw[:cap], final=not truncated)
-            if "\0" in text:
-                raise ValueError()
-        except (UnicodeError, ValueError):
+            text, encoding = ie_preview.decode_text(raw, truncated)
+        except ValueError:
             return {"item": item, "text": None, "readOnly": "binary"}
         line_breaks = set(re.findall(r"\r\n|\r|\n", text))
         newline = "MIXED" if len(line_breaks) > 1 else {"\r\n": "CRLF", "\r": "CR"}.get(next(iter(line_breaks), "\n"), "LF")
         read_only = "large" if truncated else "mixed" if newline == "MIXED" else None
+        if not truncated and not encoding.startswith("UTF-8"):
+            read_only = "encoding"
         if self.read_only and not read_only:
             read_only = "shared"
-        version = hashlib.sha256(item["rev"].encode("ascii") + raw).hexdigest() if not truncated else None
+        version = hashlib.sha256(item["rev"].encode("ascii") + raw).hexdigest() if not read_only else None
         return {
             "item": item, "text": text.replace("\r\n", "\n").replace("\r", "\n"),
             "readOnly": read_only, "encoding": encoding, "newline": newline, "version": version,
         }
-
-    def image(self, path):
-        with self.open_file(path) as (source, item):
-            if (item["size"] or 0) > IMAGE_LIMIT:
-                raise FileWorkspaceError("单张图片超过 12 MiB，请下载查看。", HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
-            raw = source.read(IMAGE_LIMIT + 1)
-        if len(raw) > IMAGE_LIMIT:
-            raise FileWorkspaceError("图片超过预览大小。", HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
-        if raw.startswith(b"\x89PNG\r\n\x1a\n"):
-            return raw, "image/png"
-        if raw.startswith(b"\xff\xd8\xff"):
-            return raw, "image/jpeg"
-        if raw.startswith((b"GIF87a", b"GIF89a")):
-            return raw, "image/gif"
-        if raw.startswith(b"RIFF") and raw[8:12] == b"WEBP":
-            return raw, "image/webp"
-        raise FileWorkspaceError("这种格式需要下载后查看。", HTTPStatus.UNSUPPORTED_MEDIA_TYPE)
 
     def search(self, path, query, content=False, hidden=False):
         self.resolve(path, "directory")

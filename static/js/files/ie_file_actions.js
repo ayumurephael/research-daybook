@@ -3,7 +3,7 @@
   const h = escapeHtml;
   const a = escapeAttribute;
   const parent = path => path.split("/").slice(0, -1).join("/");
-  const imageFile = item => item.kind === "file" && /\.(png|jpe?g|gif|webp)$/i.test(item.name);
+  const imageFile = item => item.kind === "file" && RemotePreview.images.test(item.name);
   const formatDate = new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium", timeStyle: "short" });
   const eventLabel = { touch: "新建文件", mkdir: "新建文件夹", save: "保存", upload: "上传", rename: "重命名",
     copy: "复制", move: "移动", trash: "移到回收站", restore: "恢复", purge: "永久删除", delete: "彻底删除" };
@@ -31,7 +31,7 @@
           directory && option("open", "打开文件夹", "folder"),
           directory && option("touch", "在此新建文件", "file-plus"),
           directory && option("mkdir", "在此新建文件夹", "folder-plus"),
-          item.kind === "file" && option("edit", explorer.readOnly ? "预览文件" : "在编辑器中打开", "edit"),
+          item.kind === "file" && option("edit", "打开文件", "file"),
           item.kind === "file" && explorer.downloadLink(item, "rf-menu-item", 'role="menuitem"'),
           option("reveal", "在文件列表中定位", "target", "Shift Alt R"),
           (directory || imageFile(item)) && option("images", "图片预览", "image"),
@@ -211,22 +211,37 @@
     }
 
     async images(item, trigger) {
+      if (imageFile(item)) return this.explorer.editor.open(item);
       const dialog = this.modal("图片预览", "image", '<div class="rf-action-results" role="status"><p>正在读取图片…</p></div>', trigger, true);
       const view = dialog.querySelector(".rf-action-results");
       try {
-        const entries = item.kind === "directory" ? (await api(this.url("list", item.path))).items.filter(imageFile).slice(0, 100) : [item];
-        if (!entries.length) { view.innerHTML = "<p>这个目录没有可预览的 PNG、JPEG、GIF 或 WebP 文件。</p>"; return; }
+        const entries = (await api(this.url("list", item.path))).items.filter(imageFile).slice(0, 100);
+        if (!entries.length) { view.innerHTML = "<p>这个目录没有可预览的图片。</p>"; return; }
         view.innerHTML = `<div class="rf-gallery"><label><span class="sr-only">选择要预览的图片</span><select>
           ${entries.map((entry, index) => `<option value="${index}">${h(entry.name)}</option>`).join("")}</select></label>
           <figure><img alt=""><figcaption></figcaption></figure></div>`;
         const select = view.querySelector("select");
         const image = view.querySelector("img");
         const caption = view.querySelector("figcaption");
-        const show = () => {
+        let pending;
+        dialog.addEventListener("close", () => pending?.abort(), {once:true});
+        const show = async () => {
+          pending?.abort();
+          pending = new AbortController();
+          const {signal} = pending;
           const entry = entries[Number(select.value)];
           image.alt = entry.name;
-          image.src = this.url("image", entry.path);
+          const path = this.url("image", entry.path);
           caption.innerHTML = this.explorer.downloadLink(entry, "rf-button");
+          if (!/\.svg$/i.test(entry.name)) { image.src = path; return; }
+          image.removeAttribute("src");
+          try {
+            const response = await RemotePreview.read(path, signal);
+            const src = await RemotePreview.svgURL(await response.blob());
+            if (!signal.aborted) image.src = src;
+          } catch (error) {
+            if (!signal.aborted) caption.insertAdjacentHTML("afterbegin", `<p>${h(error.message)}</p>`);
+          }
         };
         image.addEventListener("error", () => { caption.insertAdjacentHTML("afterbegin", '<p>无法显示这张图片，可下载查看。</p>'); });
         select.addEventListener("change", show);

@@ -41,7 +41,7 @@ from daybook.config import (
     load_env_file,
 )
 from daybook.time_utils import local_now
-from daybook.monitors import host_keys, ie_files
+from daybook.monitors import host_keys, ie_files, ie_media, ie_office, ie_preview
 from daybook.ai import provider, attachments, search as web_search_service
 from daybook.backup import export_full_backup, restore_full_backup
 from daybook.monitors.ie_gpu import GpuMonitor, parse_account_query, parse_ports_query
@@ -198,12 +198,7 @@ class DaybookHandler(BaseHTTPRequestHandler):
 
     def send_json(self, data: Any, status: HTTPStatus = HTTPStatus.OK) -> None:
         raw = json.dumps(data, ensure_ascii=False).encode("utf-8")
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(raw)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(raw)
+        self.send_bytes(raw, "application/json; charset=utf-8", status)
 
     def send_error_json(self, status: HTTPStatus, message: str) -> None:
         self.send_json({"error": message, "status": status.value}, status)
@@ -214,15 +209,26 @@ class DaybookHandler(BaseHTTPRequestHandler):
         content_type: str = "application/octet-stream",
         status: HTTPStatus = HTTPStatus.OK,
         download_name: str = "",
+        preview: tuple[str, int] | None = None,
     ) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(raw)))
         self.send_header("Cache-Control", "no-store")
+        if preview is not None:
+            revision, pages = preview
+            self.send_header("X-Preview-Rev", revision)
+            self.send_header("X-Preview-Pages", str(pages))
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Security-Policy", "default-src 'none'; sandbox")
         if download_name:
             self.send_header("Content-Disposition", f'attachment; filename="{download_name}"')
-        self.end_headers()
-        self.wfile.write(raw)
+        try:
+            self.end_headers()
+            self.wfile.write(raw)
+        except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
+            # The browser can cancel an in-flight image or page by closing its tab.
+            self.close_connection = True
 
     def serve_asset(self, path: str) -> None:
         asset_name = unquote(path.removeprefix("/api/assets/"))
@@ -310,7 +316,7 @@ class DaybookHandler(BaseHTTPRequestHandler):
         if action == "config":
             self.send_json(IE_FILES.options())
             return
-        if action not in {"roots", "list", "stat", "document", "preview", "image", "search", "timeline", "download", "trash", "delete-jobs"}:
+        if action not in {"roots", "list", "stat", "document", "preview", "view", "image", "search", "timeline", "download", "trash", "delete-jobs"}:
             self.send_error_json(HTTPStatus.NOT_FOUND, "Unknown file route")
             return
         account = query.get("account", [""])[0]
@@ -344,14 +350,50 @@ class DaybookHandler(BaseHTTPRequestHandler):
                     self.send_json({"exists": True, "item": ie_files.entry(relative, attrs)})
             elif action == "document":
                 self.send_json(files.document(relative))
-            elif action == "image":
-                image, mime = files.image(relative)
-                self.send_bytes(image, mime)
+            elif action in {"view", "image"}:
+                self.remote_preview(files, relative, (account, port, files.root), query, action)
             elif action == "search":
                 self.send_json(files.search(relative, query.get("q", [""])[0],
                                             query.get("content", [""])[0] == "1", query.get("hidden", [""])[0] == "1"))
             else:
                 self.send_json(files.preview(relative))
+
+    def remote_preview(self, files, path, scope, query, action):
+        ext = Path(path).suffix.lower()
+        if action == "image" and ext not in ie_media.IMAGE_TYPES:
+            raise ValueError("请选择图片文件。")
+        if ext not in ie_media.IMAGE_TYPES | {".pdf", ".xlsx", ".docx", ".ipynb"}:
+            raise ValueError("请下载原文件查看。")
+        page = query.get("page", ["1"])[0]
+        if ext == ".pdf" and not re.fullmatch(r"[1-9][0-9]{0,6}", page):
+            raise ValueError("请输入有效的 PDF 页码。")
+        with files.open_file(path) as (source, item):
+            if (item["size"] or 0) > ie_preview.VIEW_LIMIT:
+                raise ie_files.FileWorkspaceError("文件超过 32 MiB，请下载原文件查看。", HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
+            if ext == ".pdf":
+                raw = ie_preview.pdf_bytes(source, item, scope, query.get("rev", [""])[0])
+            else:
+                raw = ie_preview.read_bounded(source, item)
+
+        rev = item["rev"]
+        if ext in {".docx", ".xlsx"}:
+            self.send_json({"item": item, "preview": ie_office.parse_office(raw, ext)})
+        elif ext == ".ipynb":
+            if len(raw) <= ie_files.EDIT_LIMIT:
+                self.send_json(files.text_document(item, raw))
+            else:
+                # Avoid escaping a multi-megabyte JSON document inside another JSON string.
+                self.send_bytes(raw, download_name="notebook.ipynb", preview=(rev, 0))
+        elif ext == ".pdf":
+            png, count = ie_media.pdf_page(raw, int(page))
+            self.send_bytes(png, "image/png", preview=(rev, count))
+        else:
+            image, mime = ie_media.image_bytes(raw, ext)
+            if ext == ".svg":
+                # Only the viewer turns these bytes into an isolated <img> data URL.
+                self.send_bytes(image, download_name="preview.svg", preview=(rev, 0))
+            else:
+                self.send_bytes(image, mime, preview=(rev, 0))
 
     def post_ie_files(self, action):
         self.file_workspace_request()

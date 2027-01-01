@@ -152,20 +152,22 @@ def read_attachment(upload_id,start=0,length=12000,pages=None,vision=False,conve
         if any(p<1 or p>len(all_pages) for p in selected): raise ValueError("PDF 页码超出范围")
         result["pages"]=[all_pages[p-1] for p in selected]
         if vision:
-            import pypdfium2 as pdfium
-            pdf=pdfium.PdfDocument(safe_path(value["path"]))
-            try:
-                for p in selected:
-                    page=pdf[p-1]
-                    try:
-                        bitmap=page.render(scale=1.5)
+            from daybook.monitors.ie_media import PDF_LOCK
+            with PDF_LOCK:
+                import pypdfium2 as pdfium
+                pdf=pdfium.PdfDocument(safe_path(value["path"]))
+                try:
+                    for p in selected:
+                        page=pdf[p-1]
                         try:
-                            image=bitmap.to_pil(); image.thumbnail((2048,2048))
-                            buffer=io.BytesIO(); image.convert("RGB").save(buffer,"JPEG",quality=88)
-                            images.append({"page":p,"image_url":"data:image/jpeg;base64,"+base64.b64encode(buffer.getvalue()).decode()})
-                        finally: bitmap.close()
-                    finally: page.close()
-            finally: pdf.close()
+                            bitmap=page.render(scale=1.5)
+                            try:
+                                image=bitmap.to_pil(); image.thumbnail((2048,2048))
+                                buffer=io.BytesIO(); image.convert("RGB").save(buffer,"JPEG",quality=88)
+                                images.append({"page":p,"image_url":"data:image/jpeg;base64,"+base64.b64encode(buffer.getvalue()).decode()})
+                            finally: bitmap.close()
+                        finally: page.close()
+                finally: pdf.close()
     if images: result["_vision"]=images
     return result
 
