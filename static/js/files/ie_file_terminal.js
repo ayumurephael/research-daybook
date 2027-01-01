@@ -92,7 +92,8 @@
           fontWeight: "400",
           cursorBlink: true, scrollback: 2500,
           theme: { background: "#172238", foreground: "#e6ebf9", cursor: "#c2d2fc",
-            selectionBackground: "#40578c", black: "#182237", blue: "#90aaff",
+            selectionBackground: "#3b6fa2", selectionForeground: "#ffffff",
+            black: "#182237", blue: "#90aaff",
             green: "#a6dbc2", cyan: "#a2dae6", magenta: "#d4b2ee", red: "#fb9e9f", yellow: "#f4d3a0" },
         });
         this.term = term;

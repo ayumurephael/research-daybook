@@ -224,7 +224,8 @@
         tab.highlight.className = "rf-find-highlight";
         tab.highlight.setAttribute("aria-hidden", "true");
         tab.highlight.hidden = true;
-        area.before(tab.highlight);
+        // Keep the match behind the syntax glyphs and the native selection.
+        panel.querySelector(".rf-highlight").before(tab.highlight);
         tab.surface = new DaybookCodeSurface(area,language,() => {
           this.drawGutter(tab,gutter);
           this.positionMatch(tab);

@@ -81,10 +81,6 @@
 .rf-find-field input[type="search"] { height: 33px; }
 .rf-find .rf-find-field > .icon { height: 16px; width: 16px; }
 .rf-find [role="status"] { color: var(--ink-soft); font-variant-numeric: tabular-nums; }
-.rf-code-stack .rf-find-highlight {
-  position: absolute; border-radius: 3px; pointer-events: none; background: #edab5566;
-  outline: 1px solid #edab55aa;
-}
 .rf-find { container-type: inline-size; flex-wrap: wrap; }
 @container (width < 420px) {
   .rf-find .rf-find-field { flex-basis: 100%; }
@@ -194,9 +190,6 @@
   .agent-conversation-tools > div .search-clear { padding: 0; }
 }
 @media (forced-colors: active) {
-  /* The hidden text mirror still measures matches, even with native text colors. */
-  .rf-code-stack .rf-highlight { display: block; visibility: hidden; }
-  .rf-code-stack .rf-find-highlight { z-index: 1; background: transparent; outline: 2px solid Highlight; }
   [data-search-field]:focus-within, .capture-writing:focus-within, .agent-chat .agent-composer-wrap:focus-within,
   .gpu-stepper:focus-within, :is(input,textarea):focus-visible:not([data-search-field] input,.capture-writing textarea,.agent-composer-wrap textarea,.gpu-stepper input) {
     outline: 2px solid Highlight !important; outline-offset: 1px;

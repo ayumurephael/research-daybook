@@ -44,7 +44,17 @@
   overflow: auto; caret-color: #f7faff; scrollbar-color: #5d6779 #1e232d;
 }
 .rf-code-stack.has-code-paint textarea { color: transparent; -webkit-text-fill-color: transparent; }
-.rf-code-stack textarea::selection { background-color: #618cca77; }
+/* The transparent input sits above the syntax layer. Paint an opaque pair
+   here so global selection colors and the glyphs underneath cannot bleed through. */
+.rf-code-stack textarea::selection {
+  background-color: #3b6fa2;
+  color: #fff;
+  -webkit-text-fill-color: currentColor;
+}
+.rf-code-stack .rf-find-highlight {
+  position: absolute; pointer-events: none; border-radius: 3px;
+  background: #413423; outline: 1px solid #edab55;
+}
 .rf-code-stack.is-composing textarea { color: var(--code-text); -webkit-text-fill-color: var(--code-text); }
 .rf-code-stack.is-composing .rf-highlight { visibility: hidden; }
 .rf-text-area > .rf-line-numbers {
@@ -62,8 +72,17 @@
 .rf-highlight .hljs-deletion { color: #f3aba9; }
 @media (max-width: 620px) { .rf-text-area { --code-pad: 8px; } }
 @media (forced-colors: active) {
-  .rf-code-stack .rf-highlight { display: none; }
+  /* Keep the mirror measurable for Find while system colors paint the native text. */
+  .rf-code-stack .rf-highlight { visibility: hidden; }
+  .rf-code-stack .rf-find-highlight { z-index: 1; background: transparent; outline: 2px solid Highlight; }
   .rf-code-stack.has-code-paint textarea { color: CanvasText; -webkit-text-fill-color: CanvasText; background: Canvas; caret-color: CanvasText; }
   .rf-code-stack textarea::selection { background: Highlight; color: HighlightText; -webkit-text-fill-color: HighlightText; }
+  /* xterm draws selected cells with inline colors instead of ::selection. */
+  .rf-terminal-surface .xterm-rows .xterm-decoration-top {
+    /* Avoid a Canvas backplate behind HighlightText. Keep both system colors. */
+    forced-color-adjust: none;
+    color: HighlightText !important;
+    background-color: Highlight !important;
+  }
   .rf-type-icon { color: ButtonText; }
 }
